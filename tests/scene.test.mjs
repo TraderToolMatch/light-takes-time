@@ -36,7 +36,7 @@ for (const [width, height] of [[320,568],[390,844],[844,390],[768,1024],[1440,90
     global.window = { innerWidth:width, innerHeight:height, devicePixelRatio:3 };
     global.document = { createElement:element };
     t.after(() => { delete global.window; delete global.document; });
-    let count = 0, cataloguePath, stars, ratio;
+    let count = 0, resizeCount = 0, position, cataloguePath, stars, ratio;
     t.mock.method(global, 'fetch', async path => {
       cataloguePath = path;
       const data = asset(path);
@@ -46,9 +46,10 @@ for (const [width, height] of [[320,568],[390,844],[844,390],[768,1024],[1440,90
       domElement = element();
       capabilities = { getMaxAnisotropy:()=>8 };
       getContext(){ return {}; }
-      setClearColor(){} setSize(){} dispose(){} forceContextLoss(){}
+      setClearColor(){} setSize(){ resizeCount++; } dispose(){} forceContextLoss(){}
       setPixelRatio(value){ratio = value;}
       render(scene, camera){
+        position = camera.position.toArray();
         scene.updateMatrixWorld();
         assert.ok(camera.projectionMatrix.elements.every(Number.isFinite));
         assert.ok(camera.matrixWorldInverse.elements.every(Number.isFinite));
@@ -88,5 +89,21 @@ for (const [width, height] of [[320,568],[390,844],[844,390],[768,1024],[1440,90
       }
     }
     assert.equal(count,41);
+    const sizes = resizeCount;
+    engine.resize(width, height);
+    assert.equal(resizeCount, sizes, 'unchanged viewport should not clear the canvas');
+    engine.setMode('hero');
+    engine.setReduced(true);
+    engine.setNativeScroll(true);
+    engine.frame(700, {p:0});
+    const atTop = position;
+    engine.setScroll(200);
+    engine.frame(716, {p:0});
+    assert.deepEqual(position, atTop, 'native scroll must not move the camera a second time');
+    assert.equal(engine.heroEarth(), null);
+    engine.setNativeScroll(false);
+    engine.setScroll(200);
+    engine.frame(732, {p:0});
+    assert.notDeepEqual(position, atTop, 'desktop should still use the camera to scroll');
   });
 }

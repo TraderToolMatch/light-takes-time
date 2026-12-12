@@ -30,6 +30,8 @@ function experience(id = 'sun-earth') {
 test('hero is server-rendered and footer points to the supplied donation page', () => {
   const html = renderToStaticMarkup(React.createElement(Experience));
   assert.match(html, /BEGIN THE JOURNEY/);
+  assert.match(html, /class="scene-layer"/);
+  assert.ok(html.includes('src="/assets/light-mark.svg"'));
   assert.match(html, /https:\/\/buymeacoffee.com\/lighttakestime/);
   assert.doesNotMatch(html, /An independent interactive experience/);
   assert.doesNotMatch(html, /<x-dc|<sc-if|<sc-for/);

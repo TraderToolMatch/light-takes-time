@@ -3,7 +3,8 @@ import { absolute } from './site-url';
 
 export const siteName = 'Light Takes Time';
 export const creator = { '@type': 'Person', name: 'Evan Christidis', url: 'https://evanchristidis.com/' };
-export const image = absolute('/assets/og.png');
+export const image = absolute('/assets/light-takes-time.jpg');
+const imageAlt = 'Light Takes Time — Speed of Light Simulator. The Sun rises over the curve of Earth.';
 export const homeTitle = 'Speed of Light Simulator | Light Takes Time';
 export const homeDescription = 'Watch sunlight reach Earth in 8 minutes and 19 seconds. Compare light travel times to the Moon, Mars and Jupiter in a free, interactive 3D simulator.';
 
@@ -12,8 +13,8 @@ export function pageMetadata(path: string, title: string, description: string): 
   return {
     title, description, alternates: { canonical: url },
     openGraph: { type: 'website', siteName, title, description, url,
-      images: [{ url: image, width: 1200, height: 630, alt: siteName }] },
-    twitter: { card: 'summary_large_image', title, description, images: [image] },
+      images: [{ url: image, width: 1200, height: 630, type: 'image/jpeg', alt: imageAlt }] },
+    twitter: { card: 'summary_large_image', title, description, images: [{ url: image, alt: imageAlt }] },
   };
 }
 
@@ -23,7 +24,7 @@ export const website = {
 };
 export const simulator = {
   '@type': ['WebApplication','LearningResource'], '@id': absolute('/#simulator'),
-  name: siteName, url: absolute('/'), description: homeDescription, image, creator,
+  name: siteName, url: absolute('/'), description: homeDescription, image, logo: absolute('/assets/light-512.png'), creator,
   isPartOf: { '@id': website['@id'] }, inLanguage: 'en', isAccessibleForFree: true,
   applicationCategory: 'EducationalApplication', operatingSystem: 'Any',
   learningResourceType: 'Interactive simulation',

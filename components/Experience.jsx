@@ -232,9 +232,22 @@ export default class Experience extends React.Component {
     const el = this.stageRef.current; if (!el) return;
     const W = el.clientWidth, H = el.clientHeight;
     if (!W || !H) return;
+    // Read the CSS positioning mode only on layout changes. Safari can resize its
+    // visual viewport as the toolbar slides away without resizing this section.
+    this.nativeScroll = getComputedStyle(el.parentElement).position === 'absolute';
+    this.stageHeight = H;
+    if (this.nativeScroll && this.h1Ref.current) {
+      this.h1Ref.current.style.removeProperty('mask-image');
+      this.h1Ref.current.style.removeProperty('-webkit-mask-image');
+      this.h1Ref.current.style.removeProperty('transform');
+    }
     const narrow = W < 900 || W / H < 0.85 || H < 560;
     if (narrow !== this.state.narrow) this.setState({ narrow });
-    if (this.eng) { this.eng.setNarrow(narrow); this.eng.resize(W, H); }
+    if (this.eng) {
+      this.eng.setNativeScroll(this.nativeScroll);
+      this.eng.setNarrow(narrow);
+      this.eng.resize(W, H);
+    }
   }
   route() { return routeById(this.sim.routeId); }
   emit(name, detail) {
@@ -398,9 +411,11 @@ export default class Experience extends React.Component {
   frame(now) {
     if (!this.mounted || document.hidden) return;
     this.raf = requestAnimationFrame(this.frame);
-    // The sky is still visible behind the articles. Let it settle after a scroll,
-    // then save GPU time until the next interaction, without slowing the clock.
-    const reading = window.scrollY > window.innerHeight && now - (this.railAt || 0) > 1600 && window.scrollY === this.lastY;
+    // Mobile scrolls the entire canvas out of view. Continue the simulation clock
+    // below the fold, but skip GPU work. Desktop keeps its fixed animated sky.
+    const y = Math.max(0, window.scrollY || 0);
+    const offscreen = this.nativeScroll && y >= this.stageHeight;
+    const reading = y >= this.stageHeight && now - (this.railAt || 0) > 1600 && y === this.lastY;
     const interval = reading ? 100 : this.state.reduced ? (this.sim.playing ? 33 : 100) : 1000 / 60;
     if (this.lastRendered && now - this.lastRendered < interval - 1) return;
     this.lastRendered = now;
@@ -412,22 +427,22 @@ export default class Experience extends React.Component {
     }
     this.pumpNarr(now);
     if (this.state.sound && !this.state.reduced && now - (this.waveAt || 0) > 700) { this.waveAt = now; this.setState({ wave: !this.state.wave }); }
-    this.updateDepth(now);
-    if (this.eng) {
+    this.updateDepth(now, y);
+    if (this.eng && !offscreen) {
       const s = this.sim, r = this.route();
       try { this.eng.frame(now, { throttled: interval > 20, p: s.mode === 'journey' || this.introSwitched ? s.elapsed / r.T : 0, arrived: s.arrived, method: s.method, arriveAt: s.arriveAt }); }
       catch (err) { if (!this.frameErr) { this.frameErr = true; console.error('Scene frame error', err); this.useFallback(); } }
-      this.applyMask();
+      if (!this.nativeScroll) this.applyMask();
     }
     const st = this.state;
     if (st.mode === 'journey' && !st.idle && st.playing && !st.panel && !st.ctrlFocus && now - this.lastActive > 4500) this.setState({ idle: true });
     this.sync(false);
   }
-  updateDepth(now) {
+  updateDepth(now, y) {
     const se = document.scrollingElement || document.documentElement;
-    const y = Math.max(window.scrollY || 0, se ? se.scrollTop : 0), H = window.innerHeight || 800;
+    const H = this.stageHeight || window.innerHeight || 800;
     const k = clamp(y / H, 0, 1.6);
-    if (this.dimRef.current) this.dimRef.current.style.opacity = String(Math.min(1, k) * 0.22);
+    if (!this.nativeScroll && this.dimRef.current) this.dimRef.current.style.opacity = String(Math.min(1, k) * 0.22);
     const nav = this.navRef.current;
     if (nav) {
       const prevY = this.navY == null ? y : this.navY, dy = y - prevY; this.navY = y;
@@ -445,11 +460,16 @@ export default class Experience extends React.Component {
     }
     if (this.navBgRef.current) this.navBgRef.current.style.opacity = String(clamp((k - 0.4) * 2, 0, 1));
     const rail = this.railRef.current, thumb = this.railThumbRef.current;
-    if (rail && thumb && se) {
+    if (!this.nativeScroll && rail && thumb && se) {
       const max = Math.max(1, se.scrollHeight - H), frac = H / Math.max(H, se.scrollHeight), th = Math.max(48, frac * H);
       thumb.style.height = th + 'px'; thumb.style.transform = 'translateY(' + ((y / max) * (H - th)).toFixed(1) + 'px)';
       if (this.lastY !== y) { this.lastY = y; this.railAt = now; }
       rail.style.opacity = now - (this.railAt || -1e9) < 1200 ? '1' : '0';
+    }
+    if (this.nativeScroll) {
+      if (this.lastY !== y) { this.lastY = y; this.railAt = now; }
+      if (this.labelRef.current) this.labelRef.current.style.opacity = '1';
+      return;
     }
     if (this.labelRef.current) this.labelRef.current.style.opacity = k > 0.03 ? '0' : '1';
     const p = this.ptr || { x: 0, y: 0 }; this.ps = this.ps || { x: 0, y: 0 };
@@ -615,7 +635,7 @@ export default class Experience extends React.Component {
 <div id={"top"} style={{"overflowX": "clip", "background": "transparent", "color": "var(--color-text)", "fontFamily": "var(--font-body)", "minWidth": "0"}}>
 
 <section ref={sectionRef} className="journey" aria-label={"Light Takes Time interactive journey"} style={{"position": "relative", "height": "100svh", "minHeight": "520px", "overflow": "hidden", "background": "transparent", "touchAction": "manipulation"}}>
-  <div aria-hidden={"true"} style={{"position": "fixed", "inset": "0", "zIndex": "0", "pointerEvents": "none"}}>
+  <div className="scene-layer" aria-hidden="true">
     <div ref={stageRef} role={"img"} aria-label={sceneLabel} style={{"position": "absolute", "inset": "0", "opacity": stageOpacity, "transition": "opacity 1.6s ease"}}></div>
     <div ref={dimRef} style={{"position": "absolute", "inset": "0", "background": "#06070c", "opacity": "0"}}></div>
   </div>
@@ -629,7 +649,7 @@ export default class Experience extends React.Component {
 
   <nav ref={navRef} onFocusCapture={navFocus} aria-label={"Site"} style={{"position": "fixed", "zIndex": "20", "top": "0", "left": "0", "right": "0", "padding": "max(30px, env(safe-area-inset-top)) max(24px, 4.6vw) 18px", "display": "flex", "pointerEvents": "none", "transition": "transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.5s ease", "willChange": "transform"}}>
     <div ref={navBgRef} aria-hidden={"true"} style={{"position": "absolute", "inset": "0 0 -24px 0", "background": "linear-gradient(to bottom, rgba(6,7,12,0.85), rgba(6,7,12,0))", "opacity": "0", "pointerEvents": "none"}}></div>
-    <button type={"button"} onClick={goHome} aria-label={"Light Takes Time, back to the beginning"} style={{"position": "relative", "pointerEvents": "auto", "display": "flex", "alignItems": "center", "gap": "16px", "margin": "-8px -10px", "padding": "8px 10px", "minHeight": "44px", "border": "0", "borderRadius": "12px", "background": "transparent", "fontFamily": "var(--font-body)", "fontSize": "11.5px", "letterSpacing": "0.34em", "fontWeight": "500", "color": "rgba(236,236,232,0.8)", "cursor": "pointer", "WebkitTapHighlightColor": "transparent"}} className="ltt-hover-0"><svg width={"30"} height={"30"} viewBox={"0 0 32 32"} fill={"none"} stroke={"currentColor"} strokeWidth={"1"} aria-hidden={"true"}><circle cx={"15"} cy={"17"} r={"7.2"}></circle><ellipse cx={"15"} cy={"17"} rx={"14"} ry={"4.6"} transform={"rotate(-28 15 17)"}></ellipse><circle cx={"27.4"} cy={"6.4"} r={"1.4"} fill={"currentColor"} stroke={"none"}></circle></svg><span>{"LIGHT TAKES TIME"}</span></button>
+    <button type={"button"} onClick={goHome} aria-label={"Light Takes Time, back to the beginning"} style={{"position": "relative", "pointerEvents": "auto", "display": "flex", "alignItems": "center", "gap": "16px", "margin": "-8px -10px", "padding": "8px 10px", "minHeight": "44px", "border": "0", "borderRadius": "12px", "background": "transparent", "fontFamily": "var(--font-body)", "fontSize": "11.5px", "letterSpacing": "0.34em", "fontWeight": "500", "color": "rgba(236,236,232,0.8)", "cursor": "pointer", "WebkitTapHighlightColor": "transparent"}} className="ltt-hover-0"><img src="/assets/light-mark.svg" width="32" height="32" alt="" /><span>{"LIGHT TAKES TIME"}</span></button>
     <button type={"button"} onClick={toggleSound} aria-pressed={soundPressed} aria-label={soundAria} style={{"position": "relative", "pointerEvents": "auto", "margin": "-8px -10px -8px auto", "display": "flex", "alignItems": "center", "gap": "12px", "minHeight": "44px", "minWidth": "44px", "padding": "8px 10px", "border": "0", "borderRadius": "12px", "background": "transparent", "fontFamily": "var(--font-body)", "fontSize": "10.5px", "letterSpacing": "0.3em", "fontWeight": "500", "color": soundColor, "cursor": "pointer", "transition": "color 0.4s ease", "WebkitTapHighlightColor": "transparent"}} className="ltt-hover-1">
       {isWide && <><span>{soundWord}</span></>}
       <span aria-hidden={"true"} style={{"display": "flex", "alignItems": "center", "gap": "3px", "height": "16px"}}>
@@ -642,7 +662,7 @@ export default class Experience extends React.Component {
     </button>
   </nav>
 
-  <div aria-hidden={"true"} style={{"position": "fixed", "zIndex": "21", "top": "0", "right": "0", "bottom": "0", "width": "2px", "pointerEvents": "none", "opacity": "0", "transition": "opacity 0.6s ease"}} ref={railRef}>
+  <div aria-hidden={"true"} style={{"position": "fixed", "zIndex": "21", "top": "0", "right": "0", "bottom": "0", "width": "2px", "pointerEvents": "none", "opacity": "0", "transition": "opacity 0.6s ease"}} ref={railRef} className="scroll-rail">
     <div ref={railThumbRef} style={{"position": "absolute", "right": "0", "width": "2px", "top": "0", "height": "20%", "borderRadius": "2px", "background": "linear-gradient(to bottom, rgba(236,236,232,0), rgba(236,236,232,0.55) 30%, rgba(236,236,232,0.55) 70%, rgba(236,236,232,0))"}}></div>
   </div>
 
@@ -931,7 +951,7 @@ export default class Experience extends React.Component {
         <li><a href={"https://nssdc.gsfc.nasa.gov/planetary/factsheet/"} rel={"noopener"} target={"_blank"}>{"NASA NSSDCA: Planetary Fact Sheet (Mars and Jupiter distances, perihelion and aphelion)"}</a></li>
         <li><a href={"https://science.nasa.gov/moon/facts/"} rel={"noopener"} target={"_blank"}>{"NASA Science · Moon facts"}</a></li>
         <li>{"Sun, Earth, Moon, Mars and Jupiter textures: "}<a href={"https://www.solarsystemscope.com/textures/"} rel={"noopener"} target={"_blank"}>{"Solar System Scope"}</a>{", licensed "}<a href={"https://creativecommons.org/licenses/by/4.0/"} rel={"noopener"} target={"_blank"}>{"CC BY 4.0"}</a>{", via "}<a href={"https://commons.wikimedia.org/wiki/Category:Solar_System_Scope"} rel={"noopener"} target={"_blank"}>{"Wikimedia Commons"}</a></li>
-        <li>{"Behind the catalogued stars, a fainter layer of up to 42,000 points (fewer on phones) is generated to follow the Milky Way’s density. Those points are illustrative, not real stars. While you scroll, the sky turns slowly and faint foreground specks drift past to suggest travel; the catalogued stars keep their true relative positions."}</li>
+        <li>{"Behind the catalogued stars, a fainter layer of up to 42,000 points (fewer on phones) is generated to follow the Milky Way’s density. Those points are illustrative, not real stars. The catalogued stars keep their relative positions. On phones the sky scrolls with the page."}</li>
         <li>{"Up to 28,424 stars down to magnitude 7.6, slightly fainter than the naked-eye limit. Positions, magnitudes and colours: Hipparcos and Tycho catalogue data via "}<a href={"https://github.com/ofrohn/d3-celestial"} rel={"noopener"} target={"_blank"}>{"d3-celestial"}</a>{" (BSD 3-Clause). The Milky Way glow is an approximation placed using galactic coordinates, not a photograph."}</li>
         <li>{"3D rendering: "}<a href={"https://threejs.org"} rel={"noopener"} target={"_blank"}>{"three.js"}</a>{" (MIT licence)"}</li>
       </ul>

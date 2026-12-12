@@ -16,6 +16,12 @@ for (const r of [null, ...routes]) {
   const html = r ? read(pages+path+'.html') : home;
   const url = new URL(path, root).href;
   assert.ok(urls.includes(url));
+  const image = new URL('assets/light-takes-time.jpg', root).href;
+  assert.ok(html.includes('property="og:image" content="' + image + '"'));
+  assert.ok(html.includes('name="twitter:image" content="' + image + '"'));
+  assert.ok(html.includes('href="/assets/light-180.png"'));
+  assert.ok(html.includes('href="/assets/light-icon.svg"'));
+  assert.ok(html.includes('src="/assets/light-mark.svg"'));
   const canonical = [...html.matchAll(/<link rel="canonical" href="([^"]+)"/g)];
   assert.equal(canonical.length, 1);
   assert.equal(new URL(canonical[0][1]).href,url);

@@ -7,7 +7,13 @@ export const metadata: Metadata = {
   applicationName: 'Light Takes Time',
   authors: [{ name: 'Evan Christidis', url: 'https://evanchristidis.com/' }],
   robots: { index: true, follow: true, 'max-image-preview': 'large' },
-  icons: { icon: '/assets/evan-mark.png', apple: '/assets/evan-mark.png' },
+  icons: {
+    icon: [
+      { url: '/assets/light-48.png', sizes: '48x48', type: 'image/png' },
+      { url: '/assets/light-icon.svg', sizes: 'any', type: 'image/svg+xml' },
+    ],
+    apple: [{ url: '/assets/light-180.png', type: 'image/png', sizes: '180x180' }],
+  },
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#06070c' };
 

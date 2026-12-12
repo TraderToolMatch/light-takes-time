@@ -36,7 +36,7 @@ export default async function Guide(props: Props) {
   const km = g.km.toLocaleString('en-US');
   return <div className="guide">
     <StructuredData nodes={[website, breadcrumb, page]} />
-    <nav aria-label="Breadcrumb"><a href="/">Light Takes Time</a> <span aria-hidden="true">/</span> {g.label}</nav>
+    <nav aria-label="Breadcrumb"><a href="/"><img src="/assets/light-mark.svg" width="26" height="26" alt="" style={{ verticalAlign: "middle", marginRight: 8 }} />Light Takes Time</a> <span aria-hidden="true">/</span> {g.label}</nav>
     <main>
       <header>
         <div className={'globe globe-' + g.to} aria-hidden="true" />

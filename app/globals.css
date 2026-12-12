@@ -142,3 +142,23 @@ button, a, [role="slider"] { -webkit-tap-highlight-color: transparent; }
   .intro { top:clamp(118px,19svh,190px) !important; transform:none !important; }
   .intro h1 { font-size:min(10.2vw,56px) !important; }
 }
+
+.scene-layer { position:fixed; inset:0; z-index:0; pointer-events:none; }
+/* Native page scrolling keeps the planet and heading on the same scroll layer.
+   The 100svh journey bounds the canvas even while Safari's toolbars move. */
+@media (max-width:899px), (pointer:coarse), (hover:none) {
+  .scene-layer { position:absolute; }
+  .scene-layer::after {
+    content:""; position:absolute; inset:auto 0 0; height:15%;
+    background:linear-gradient(to bottom,transparent,#06070c);
+  }
+  .scene-layer > div:nth-child(2), .scroll-rail { display:none; }
+  .intro h1 { will-change:auto !important; }
+  #about {
+    background-image:
+      radial-gradient(circle at 30px 19px,#b6c8fb40 .65px,transparent 1.15px),
+      radial-gradient(circle at 120px 82px,#ffedd944 .7px,transparent 1.25px),
+      radial-gradient(circle at 74px 128px,#e6effc26 .5px,transparent 1px);
+    background-size:167px 233px,257px 191px,131px 151px;
+  }
+}
