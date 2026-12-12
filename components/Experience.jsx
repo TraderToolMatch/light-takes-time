@@ -179,7 +179,7 @@ export default class Experience extends React.Component {
     const reduced = mq.matches; if (reduced) this.sim.view = 'overview';
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(this.stageRef.current);
     this.onKey = e => { this.poke(); this.handleKey(e); }; window.addEventListener('keydown', this.onKey);
-    this.onDown = e => { this.poke(); if (this.state.panel && !e.target.closest('[data-panel]')) this.setState({ panel: false }); };
+    this.onDown = e => { this.poke(); if (this.state.panel && !e.target.closest('[data-panel],.support-card')) this.setState({ panel: false }); };
     window.addEventListener('pointerdown', this.onDown);
     this.onMove = e => { this.poke(); if (e.pointerType === 'mouse') this.ptr = { x: e.clientX / window.innerWidth * 2 - 1, y: e.clientY / window.innerHeight * 2 - 1 }; }; window.addEventListener('pointermove', this.onMove, { passive: true });
     try { document.title = 'Light Takes Time — Interactive Speed of Light Simulator'; } catch (e) {}
@@ -218,8 +218,8 @@ export default class Experience extends React.Component {
       const eng = mod.createEngine(THREE, this.stageRef.current, this.labelRef.current, () => this.useFallback());
       if (!eng) throw new Error('WebGL unavailable');
       this.eng = eng; eng.setReduced(this.state.reduced); this.resize();
-      if (this.sim.mode === 'journey') { eng.setMode('journey'); eng.setRoute(this.route()); eng.setView(this.sim.view); eng.cut(); }
-      else this.later(() => this.eng && this.eng.preload(['sun']), 2500);
+      if (this.sim.mode === 'journey' || this.introSwitched) { eng.setMode('journey'); eng.setRoute(this.route()); eng.setView(this.sim.view); eng.cut(); }
+      else if (!navigator.connection?.saveData) this.later(() => this.eng && this.eng.preload(['sun']), 2500);
       this.setState({ glReady: true });
     } catch (e) { if (this.mounted && generation === this.mountGeneration) this.setState({ noGL: true }); }
   }
@@ -229,7 +229,9 @@ export default class Experience extends React.Component {
   }
   resize() {
     const el = this.stageRef.current; if (!el) return;
-    const W = el.clientWidth, H = el.clientHeight, narrow = W < 900 || W / H < 0.85;
+    const W = el.clientWidth, H = el.clientHeight;
+    if (!W || !H) return;
+    const narrow = W < 900 || W / H < 0.85 || H < 560;
     if (narrow !== this.state.narrow) this.setState({ narrow });
     if (this.eng) { this.eng.setNarrow(narrow); this.eng.resize(W, H); }
   }
@@ -395,7 +397,10 @@ export default class Experience extends React.Component {
   frame(now) {
     if (!this.mounted || document.hidden) return;
     this.raf = requestAnimationFrame(this.frame);
-    const interval = this.state.reduced ? (this.sim.playing ? 33 : 100) : 1000 / 60;
+    // The sky is still visible behind the articles. Let it settle after a scroll,
+    // then save GPU time until the next interaction, without slowing the clock.
+    const reading = window.scrollY > window.innerHeight && now - (this.railAt || 0) > 1600 && window.scrollY === this.lastY;
+    const interval = reading ? 100 : this.state.reduced ? (this.sim.playing ? 33 : 100) : 1000 / 60;
     if (this.lastRendered && now - this.lastRendered < interval - 1) return;
     this.lastRendered = now;
     this.step(now);
@@ -409,7 +414,7 @@ export default class Experience extends React.Component {
     this.updateDepth(now);
     if (this.eng) {
       const s = this.sim, r = this.route();
-      try { this.eng.frame(now, { p: s.mode === 'journey' || this.introSwitched ? s.elapsed / r.T : 0, arrived: s.arrived, method: s.method, arriveAt: s.arriveAt }); }
+      try { this.eng.frame(now, { throttled: interval > 20, p: s.mode === 'journey' || this.introSwitched ? s.elapsed / r.T : 0, arrived: s.arrived, method: s.method, arriveAt: s.arriveAt }); }
       catch (err) { if (!this.frameErr) { this.frameErr = true; console.error('Scene frame error', err); this.useFallback(); } }
       this.applyMask();
     }
@@ -608,7 +613,7 @@ export default class Experience extends React.Component {
     return (
 <div id={"top"} style={{"overflowX": "clip", "background": "transparent", "color": "var(--color-text)", "fontFamily": "var(--font-body)", "minWidth": "0"}}>
 
-<section ref={sectionRef} aria-label={"Light Takes Time interactive journey"} style={{"position": "relative", "height": "100svh", "minHeight": "520px", "overflow": "hidden", "background": "transparent", "touchAction": "manipulation"}}>
+<section ref={sectionRef} className="journey" aria-label={"Light Takes Time interactive journey"} style={{"position": "relative", "height": "100svh", "minHeight": "520px", "overflow": "hidden", "background": "transparent", "touchAction": "manipulation"}}>
   <div aria-hidden={"true"} style={{"position": "fixed", "inset": "0", "zIndex": "0", "pointerEvents": "none"}}>
     <div ref={stageRef} role={"img"} aria-label={sceneLabel} style={{"position": "absolute", "inset": "0", "opacity": stageOpacity, "transition": "opacity 1.6s ease"}}></div>
     <div ref={dimRef} style={{"position": "absolute", "inset": "0", "background": "#06070c", "opacity": "0"}}></div>
@@ -616,7 +621,7 @@ export default class Experience extends React.Component {
 
   {noGL && <>
     <div aria-hidden={"true"} style={{"position": "absolute", "inset": "0", "overflow": "hidden"}}>
-      <div style={{"position": "absolute", "right": "-22vmax", "bottom": "-58vmax", "width": "110vmax", "height": "110vmax", "borderRadius": "50%", "background": "radial-gradient(circle at 28% 26%, rgba(6,7,12,0) 34%, rgba(6,7,12,0.97) 64%), url(/tex/earth_day.webp) 40% 30% / cover", "boxShadow": "-6px -10px 60px rgba(110,160,255,0.22)"}}></div>
+      <div style={{"position": "absolute", "right": "-22vmax", "bottom": "-58vmax", "width": "110vmax", "height": "110vmax", "borderRadius": "50%", "background": "radial-gradient(circle at 28% 26%, rgba(6,7,12,0) 34%, rgba(6,7,12,0.97) 64%), var(--earth-map) 40% 30% / cover", "boxShadow": "-6px -10px 60px rgba(110,160,255,0.22)"}}></div>
       <div style={{"position": "absolute", "left": "-10vmax", "top": "-12vmax", "width": "50vmax", "height": "50vmax", "borderRadius": "50%", "background": "radial-gradient(circle, rgba(255,206,150,0.16), rgba(255,180,110,0) 65%)"}}></div>
     </div>
   </>}
@@ -645,7 +650,7 @@ export default class Experience extends React.Component {
   <div style={{"position": "absolute", "zIndex": "6", "top": "max(30px, env(safe-area-inset-top))", "left": "max(24px, 4.6vw)", "right": "24px", "display": "flex", "flexDirection": "column", "gap": "18px", "pointerEvents": "none"}}>
     <div aria-hidden={"true"} style={{"height": "30px"}}></div>
     {isJourney && <>
-      <div style={{"display": "flex", "flexDirection": "column", "gap": "6px", "opacity": captionOpacity, "transition": "opacity 1.4s ease"}}>
+      <div className="route-caption" style={{"display": "flex", "flexDirection": "column", "gap": "6px", "opacity": captionOpacity, "transition": "opacity 1.4s ease"}}>
         <span style={{"fontSize": "13px", "letterSpacing": "0.3em", "fontWeight": "500", "color": "#f3ead8"}}>{routeCaps}</span>
         <span style={{"fontSize": "12px", "color": "var(--color-neutral-400)", "letterSpacing": "0.02em"}}>{captionSub}</span>
       </div>
@@ -653,7 +658,7 @@ export default class Experience extends React.Component {
   </div>
 
   {showHero && <>
-    <div style={{"position": "absolute", "zIndex": "5", "left": "max(24px, 8vw)", "right": "24px", "top": heroTop, "transform": heroTf, "opacity": heroOpacity, "transition": "opacity 0.8s ease", "pointerEvents": heroPE, "display": "flex", "flexDirection": "column", "gap": "clamp(36px, 6.5vh, 76px)"}}>
+    <div className="intro" style={{"position": "absolute", "zIndex": "5", "left": "max(24px, 8vw)", "right": "24px", "top": heroTop, "transform": heroTf, "opacity": heroOpacity, "transition": "opacity 0.8s ease", "pointerEvents": heroPE, "display": "flex", "flexDirection": "column", "gap": "clamp(36px, 6.5vh, 76px)"}}>
       <h1 ref={h1Ref} style={{"margin": "-0.12em -0.14em -0.22em -0.04em", "padding": "0.12em 0.14em 0.22em 0.04em", "fontWeight": "300", "fontSize": heroFont, "lineHeight": "1.0", "letterSpacing": "-0.052em", "color": "#f2efe8", "willChange": "transform"}}>{"Even light has"}<br />{"a long "}<em style={{"fontFamily": "'Instrument Serif', Georgia, serif", "fontStyle": "italic", "fontWeight": "400", "letterSpacing": "-0.012em", "fontSize": "1.08em", "color": "#dfe9ea", "paddingRight": "0.04em"}}>{"way to g"}<span ref={oRef}>{"o."}</span></em></h1>
       <button ref={beginRef} type={"button"} onClick={begin} onMouseEnter={btnOn} onMouseLeave={btnOff} onFocus={btnOn} onBlur={btnOff} aria-label={"Begin the journey"} style={{"position": "relative", "alignSelf": "flex-start", "display": "flex", "alignItems": "center", "gap": "26px", "minHeight": "56px", "padding": "12px 6px 14px 4px", "border": "0", "background": "transparent", "color": "#dcecee", "fontFamily": "var(--font-body)", "fontWeight": "500", "fontSize": "clamp(12.5px, 1vw, 15.5px)", "cursor": "pointer", "overflow": "visible", "WebkitTapHighlightColor": "transparent"}}>
         <span aria-hidden={"true"} style={{"position": "relative", "width": "22px", "height": "22px", "flex": "none", "display": "grid", "placeItems": "center"}}>
@@ -683,7 +688,7 @@ export default class Experience extends React.Component {
       </div>
     </>}
 
-    <div aria-live={"polite"} style={{"position": "absolute", "zIndex": "5", "left": "max(24px, 5vw)", "right": "24px", "top": narrTop, "maxWidth": "460px", "display": "flex", "flexDirection": "column", "gap": "10px", "pointerEvents": "none", "transition": "opacity 1.4s ease", "opacity": narrOpacity, "textShadow": "0 0 28px rgba(0,0,0,0.85)"}}>
+    <div className="narration" aria-live={"polite"} style={{"position": "absolute", "zIndex": "5", "left": "max(24px, 5vw)", "right": "24px", "top": narrTop, "maxWidth": "460px", "display": "flex", "flexDirection": "column", "gap": "10px", "pointerEvents": "none", "transition": "opacity 1.4s ease", "opacity": narrOpacity, "textShadow": "0 0 28px rgba(0,0,0,0.85)"}}>
       {hasKicker && <>
         <span style={{"fontSize": "10.5px", "letterSpacing": "0.26em", "color": "#d9b878", "fontVariantNumeric": "tabular-nums"}}>{narrKicker}</span>
       </>}
@@ -691,7 +696,7 @@ export default class Experience extends React.Component {
     </div>
 
     {showArrival && <>
-      <div style={{"position": "absolute", "zIndex": "6", "left": "max(24px, 5vw)", "right": "24px", "top": arrTop, "bottom": arrBottom, "transform": arrTransform, "maxWidth": "410px", "display": "flex", "flexDirection": "column", "gap": arrGap, "padding": arrPad, "margin": arrMargin, "background": arrBg, "textShadow": "0 0 28px rgba(0,0,0,0.75)"}}>
+      <div className="arrival" style={{"position": "absolute", "zIndex": "6", "left": "max(24px, 5vw)", "right": "24px", "top": arrTop, "bottom": arrBottom, "transform": arrTransform, "maxWidth": "410px", "display": "flex", "flexDirection": "column", "gap": arrGap, "padding": arrPad, "margin": arrMargin, "background": arrBg, "textShadow": "0 0 28px rgba(0,0,0,0.75)"}}>
         <span style={{"fontSize": "11px", "letterSpacing": "0.3em", "color": "#d9b878"}}>{"ARRIVED · "}{destUpper}</span>
         <p style={{"margin": "0", "fontSize": "clamp(20px, 2.1vw, 28px)", "fontWeight": "300", "lineHeight": "1.3", "letterSpacing": "-0.015em", "color": "#f6efe2", "textWrap": "pretty"}}>{arrivalText}</p>
         <div style={{"display": "flex", "flexWrap": "wrap", "gap": "4px 18px", "fontSize": "13px", "color": "var(--color-neutral-300)", "fontVariantNumeric": "tabular-nums"}}>
@@ -717,7 +722,7 @@ export default class Experience extends React.Component {
       </div>
     </>}
 
-    <div onFocusCapture={ctrlFocusIn} onBlurCapture={ctrlFocusOut} style={{"position": "absolute", "zIndex": "8", "left": "0", "right": "0", "bottom": "0", "padding": "56px max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left))", "background": "transparent", "textShadow": "0 0 14px rgba(0,0,0,0.85), 0 0 3px rgba(0,0,0,0.6)", "opacity": ctrlOpacity, "transition": "opacity 0.9s ease"}}>
+    <div className="controls" onFocusCapture={ctrlFocusIn} onBlurCapture={ctrlFocusOut} style={{"position": "absolute", "zIndex": "8", "left": "0", "right": "0", "bottom": "0", "padding": "56px max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left))", "background": "transparent", "textShadow": "0 0 14px rgba(0,0,0,0.85), 0 0 3px rgba(0,0,0,0.6)", "opacity": ctrlOpacity, "transition": "opacity 0.9s ease"}}>
       <div style={{"maxWidth": "1100px", "margin": "0 auto", "position": "relative"}}>
 
         {panel && <>
@@ -799,7 +804,7 @@ export default class Experience extends React.Component {
               {playingUi && <><svg width={"16"} height={"16"} viewBox={"0 0 256 256"} fill={"currentColor"} aria-hidden={"true"}><rect x={"60"} y={"40"} width={"44"} height={"176"} rx={"10"}></rect><rect x={"152"} y={"40"} width={"44"} height={"176"} rx={"10"}></rect></svg></>}
               {pausedUi && <><svg width={"16"} height={"16"} viewBox={"0 0 256 256"} fill={"currentColor"} aria-hidden={"true"}><path d={"M80 42.5c0-9.4 10.3-15.2 18.3-10.3l136 85.5c7.5 4.7 7.5 15.6 0 20.3l-136 85.5C90.3 228.4 80 222.6 80 213.2Z"}></path></svg></>}
             </button>
-            <button type={"button"} onClick={togglePanel} aria-label={routeAria} style={{"flex": "none", "minHeight": "44px", "padding": "0 6px", "border": "0", "background": "transparent", "color": "#f3ead8", "fontFamily": "var(--font-body)", "fontSize": "12px", "fontWeight": "500", "letterSpacing": "0.24em", "cursor": "pointer", "whiteSpace": "nowrap"}} className="ltt-hover-11">{routeCaps}</button>
+            <button type={"button"} data-panel="1" onClick={togglePanel} aria-label={routeAria} style={{"flex": "none", "minHeight": "44px", "padding": "0 6px", "border": "0", "background": "transparent", "color": "#f3ead8", "fontFamily": "var(--font-body)", "fontSize": "12px", "fontWeight": "500", "letterSpacing": "0.24em", "cursor": "pointer", "whiteSpace": "nowrap"}} className="ltt-hover-11">{routeCaps}</button>
             <div ref={trackRef} role={"slider"} tabIndex={"0"} aria-label={"Journey progress"} aria-valuemin={"0"} aria-valuemax={"100"} aria-valuenow={pctInt} aria-valuetext={progressText} onPointerDown={onTrackDown} onPointerMove={onTrackMove} onPointerUp={onTrackUp} onLostPointerCapture={onTrackUp} onPointerCancel={onTrackUp} onKeyDown={onTrackKey} style={{"flex": "1 1 auto", "position": "relative", "height": "32px", "cursor": "pointer", "touchAction": "none", "borderRadius": "4px"}}>
               <div style={{"position": "absolute", "left": "0", "right": "0", "top": "15.5px", "height": "1px", "background": "rgba(239,231,214,0.18)"}}></div>
               <div style={{"position": "absolute", "left": "0", "top": "15px", "height": "2px", "width": pctCss, "background": "linear-gradient(to right, rgba(217,184,120,0.25), rgba(240,214,164,0.9))"}}></div>
@@ -822,9 +827,9 @@ export default class Experience extends React.Component {
         </>}
 
         {isNarrow && <>
-          <div style={{"display": "flex", "flexDirection": "column", "gap": "6px"}}>
+          <div className="compact-controls" style={{"display": "flex", "flexDirection": "column", "gap": "6px"}}>
             <div style={{"display": "flex", "alignItems": "baseline", "justifyContent": "space-between", "gap": "12px"}}>
-              <button type={"button"} onClick={togglePanel} aria-label={routeAria} style={{"minHeight": "36px", "padding": "0", "border": "0", "background": "transparent", "color": "#f3ead8", "fontFamily": "var(--font-body)", "fontSize": "11.5px", "fontWeight": "500", "letterSpacing": "0.22em", "cursor": "pointer", "whiteSpace": "nowrap"}}>{routeCaps}</button>
+              <button type={"button"} data-panel="1" onClick={togglePanel} aria-label={routeAria} style={{"minHeight": "36px", "padding": "0", "border": "0", "background": "transparent", "color": "#f3ead8", "fontFamily": "var(--font-body)", "fontSize": "11.5px", "fontWeight": "500", "letterSpacing": "0.22em", "cursor": "pointer", "whiteSpace": "nowrap"}}>{routeCaps}</button>
               <span style={{"fontSize": "13px", "color": "#f3ead8", "fontVariantNumeric": "tabular-nums", "whiteSpace": "nowrap"}}>{remainingText}{" left · "}<span style={{"color": speedColor}}>{speedShort}</span></span>
             </div>
             <div ref={trackRef} role={"slider"} tabIndex={"0"} aria-label={"Journey progress"} aria-valuemin={"0"} aria-valuemax={"100"} aria-valuenow={pctInt} aria-valuetext={progressText} onPointerDown={onTrackDown} onPointerMove={onTrackMove} onPointerUp={onTrackUp} onLostPointerCapture={onTrackUp} onPointerCancel={onTrackUp} onKeyDown={onTrackKey} style={{"position": "relative", "height": "32px", "cursor": "pointer", "touchAction": "none"}}>
@@ -886,7 +891,7 @@ export default class Experience extends React.Component {
 
   <div style={{"marginTop": "88px", "maxWidth": "860px"}}>
     <h2 style={{"fontSize": "24px", "fontWeight": "400", "letterSpacing": "-0.015em", "margin": "0 0 16px", "color": "#f3ead8"}}>{"Every route at a glance"}</h2>
-    <div>
+    <div className="route-table" tabIndex={0} role="region" aria-label="Route comparison">
       <table className={"table"} style={{"width": "100%", "tableLayout": "fixed", "fontSize": "clamp(12px, 3.2vw, 15px)", "fontVariantNumeric": "tabular-nums", "overflowWrap": "anywhere"}}>
         <thead><tr><th scope={"col"}>{"Route"}</th><th scope={"col"}>{"Average distance"}</th><th scope={"col"}>{"Light time"}</th><th scope={"col"}>{"Range"}</th></tr></thead>
         <tbody>
@@ -929,7 +934,7 @@ export default class Experience extends React.Component {
 </main>
 
 <footer style={{"position": "relative", "zIndex": "1", "padding": "56px max(6vw, 20px) max(40px, env(safe-area-inset-bottom))", "maxWidth": "1240px", "margin": "0 auto", "display": "flex", "flexWrap": "wrap", "gap": "12px 32px", "justifyContent": "space-between", "alignItems": "center", "fontSize": "13px", "color": "var(--color-neutral-500)"}}>
-  <a className={"support-footer"} href={"https://buymeacoffee.com/lighttakestime"} target={"_blank"} rel={"noopener noreferrer"}><span aria-hidden={"true"}>{"☕"}</span>{" Support Light Takes Time "}<span aria-hidden={"true"}>{"↗"}</span></a>
+  <a className={"support-footer"} href={"https://buymeacoffee.com/lighttakestime"} target={"_blank"} rel={"noopener noreferrer"}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true"><path d="M4 8h13v6a6.5 6.5 0 0 1-13 0V8Zm13 1h2a3 3 0 1 1-2 5M3 22h16M8 2v3M13 1v4" /></svg>{" Buy me a coffee "}<span aria-hidden={"true"}>{"↗"}</span></a>
   <a href={"https://evanchristidis.com"} rel={"noopener"} onClick={onCredit} aria-label={"Website by Evan Christidis, visit evanchristidis.com"} style={{"display": "flex", "alignItems": "center", "gap": "14px", "minHeight": "44px", "textDecoration": "none", "color": "rgba(214,214,220,0.72)", "transition": "color 0.4s ease"}} className="ltt-hover-16">
     <span style={{"fontFamily": "'Instrument Serif', Georgia, serif", "fontStyle": "italic", "fontSize": "19px", "letterSpacing": "0.005em", "lineHeight": "1"}}>{"Website by Evan."}</span>
     <img src={"/assets/evan-mark.png"} alt="" width={"26"} height={"26"} style={{"flex": "none", "display": "block", "width": "26px", "height": "26px"}} />

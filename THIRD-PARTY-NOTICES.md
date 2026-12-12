@@ -9,7 +9,7 @@ compresses the supplied images into desktop and phone WebP variants.
 
 Star positions, magnitudes and colours: Hipparcos/Tycho catalogue data via
 https://github.com/ofrohn/d3-celestial, credited as BSD 3-Clause in the supplied
-experience. The catalogue is retained unchanged; fewer points are drawn on phones.
+experience. The source catalogue is retained unchanged. The site uses compact binary records with a magnitude cutoff of 6.5 for phones.
 
 The illustrative Milky Way is precomputed from the supplied procedural sky code.
 Scientific source and methodology links remain visible on the website.

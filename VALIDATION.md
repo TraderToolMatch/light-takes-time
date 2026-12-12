@@ -1,45 +1,25 @@
-# Validation
+# Verification
 
-Completed on 9 December 2026 using Node.js 26.10.0 on macOS ARM64.
+Checked on 12 December 2026 using Node.js 26.10.0 on macOS ARM64.
 
-## Passed
+- The Next.js production build generated the home page, not-found page, robots.txt and sitemap.xml.
+- TypeScript checks passed. All 19 automated tests passed.
+- The server-rendered page includes the new donation link. The original left-hand credit is gone.
+- Simulation tests cover timing, speed changes, seeking, replay, route switching and the simplified view.
+- The support timer passes checks for visible time over two minutes, background tabs, session suppression, cleanup and blocked storage.
+- The scene tests exercise both camera views and all four routes at 320×568, 390×844, 844×390, 768×1024 and 1440×900. They check Three.js scene and camera calculations with a substitute renderer. Separate checks confirm that the packed star positions, magnitudes and colour values match the original data.
 
-- `npm test`: 12 tests, all passing.
-- `npm run typecheck`: no TypeScript errors.
-- `npm run build`: successful optimized Next.js production build; home page,
-  not-found page, robots.txt and sitemap.xml generated as static content.
-- Actual component server rendering: hero, all four arrival routes, desktop and
-  narrow layouts, journey details, and simplified graphics fallback.
-- Journey clock: real-time and accelerated playback, hidden-tab catch-up,
-  pause/resume timing, bounded scrubbing, natural versus skipped arrival,
-  route switching and replay.
-- Support prompt: strictly more than two minutes, visible time only, once per
-  session after showing, cleanup and unavailable sessionStorage.
-- Footer points to the exact supplied Buy Me a Coffee address and the requested
-  left-hand credit is removed.
+## File sizes
 
-## Asset sizes
+| Asset | Original | Large screens | Phones |
+| --- | ---: | ---: | ---: |
+| Seven planet textures | 4,809,869 B | 2,407,066 B | 572,426 B |
+| Star catalogue | 635,109 B | 170,544 B | 56,472 B |
 
-| Planet textures | Total bytes |
-| --- | ---: |
-| Original JPEG files | 4,809,869 |
-| Desktop WebP files, including precomputed sky | 2,464,432 |
-| Phone planet WebP files | 572,426 |
+The shared Milky Way image adds 57,366 bytes. These figures compare raw files. Actual transfers vary by route, caching and compression.
 
-Phone planet textures are 88.1% smaller than the originals. The phone Earth day,
-night and cloud maps total 216,082 bytes. Textures load as needed for each route;
-these totals are not the full page-transfer size or a measured speed score.
+## Remaining checks
 
-## Verification limits
+This environment blocked local hosting and visual preview. The build used matching locally installed dependencies because registry access was unavailable. A clean online install, WebGL rendering, browser audio, real-device frame rates and deployment have yet to be verified.
 
-The execution environment blocked a localhost server, and the browser policy
-blocked opening a local HTML preview. Therefore visual layout, actual WebGL
-rendering, real-device frame rates, browser audio, and live Vercel deployment were
-not verified in this session. No Lighthouse score is claimed.
-
-After deployment, check the hero and all routes on a phone and desktop, rotate the
-phone, try the timeline and sound controls, and keep the tab visible for just over
-two minutes to check the support card. Test dismissal, Escape, and its donation link.
-
-Dependencies are pinned at the top level in package.json. Use `npm install` for
-initial setup; the generated lockfile can then be committed to your repository.
+On a Vercel preview, check a phone in portrait and landscape, start a journey, try the timeline and sound controls, and leave the tab visible for just over two minutes. Verify that the coffee card can be dismissed and that both donation links open the intended profile.

@@ -2,6 +2,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -14,7 +15,7 @@ writeFileSync(compiled, ts.transpileModule(source, {
   compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
 }).outputText);
 const require = createRequire(import.meta.url);
-const Experience = require(compiled.pathname).default;
+const Experience = require(fileURLToPath(compiled)).default;
 after(() => unlinkSync(compiled));
 
 function experience(id = 'sun-earth') {
@@ -89,7 +90,7 @@ test('every desktop/mobile arrival and details view renders, including fallback'
       assert.match(html, /Journey details/);
       assert.match(html, /ARRIVED/);
       assert.match(html, /Simplified view/);
-      assert.match(html, /\/tex\/earth_day.webp/);
+      assert.match(html, /var\(--earth-map\)/);
     }
   }
 });

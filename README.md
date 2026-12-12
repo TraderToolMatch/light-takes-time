@@ -7,10 +7,10 @@ educational content are preserved as React components and a bundled Three.js sce
 ## Deploy to Vercel
 
 1. Extract this ZIP. The project root is the folder containing `package.json`.
-2. Upload that folder's contents to a new GitHub repository (include `app`,
-   `components`, `lib`, `public`, and the configuration files).
+2. Upload all extracted files and folders to a new GitHub repository. Check that
+   `package.json` is at the top level and that `public/tex/mobile` is included.
 3. In Vercel, choose **Add New → Project**, import the repository, and keep the
-   **Next.js** preset. Use Node.js **24.x** (22.x also works).
+   **Next.js** preset. Select Node.js **24.x**.
 4. Keep the install command as `npm install`, build command as `npm run build`,
    and the default output directory. Deploy.
 
@@ -47,11 +47,11 @@ npm start
 - After **120,001 milliseconds of visible-page time**, a small, dismissible
   support card explains that the project is free, ad-free and educational.
 - Hidden-tab time does not count. The card appears once per browser tab session,
-  including after refreshing once it has been shown. Before it appears, reloading
-  starts the timer again.
+  and stays dismissed across refreshes in that tab. Reloading before it appears
+  restarts the timer.
 - “Keep exploring”, the close button, or Escape dismisses it. It does not pause
   the journey or steal keyboard focus. Donations open in a separate tab.
-- Only a sessionStorage flag is used; no analytics or ad scripts were added.
+- Only a sessionStorage flag is used. No analytics or ad scripts were added.
 
 Edit `components/SupportPrompt.tsx` for wording and `lib/support-timer.mjs` for timing.
 
@@ -62,6 +62,7 @@ Edit `components/SupportPrompt.tsx` for wording and `lib/support-timer.mjs` for 
 - Compressed local WebP textures, with separate 1024-pixel versions on phones.
 - Lower sphere detail, fewer background points, and capped drawing resolution on
   small screens. Drawing resolution adapts downward when frames are slow.
+- Phones load a 56 KB catalogue of 9,412 stars. Larger screens get all 28,424.
 - The original procedural Milky Way is precomputed, avoiding expensive noise
   generation on visitors' devices.
 - Rendering and ambient audio suspend while the tab is hidden. Playback catches
@@ -72,7 +73,7 @@ Edit `components/SupportPrompt.tsx` for wording and `lib/support-timer.mjs` for 
 - Responsive controls, safe-area spacing, keyboard scrubbing and labelled controls.
 
 The original Google Fonts remain, with system-font fallbacks and `display=swap`.
-3D performance depends on the device and browser; older phones may use the
+3D performance depends on the device and browser. Older phones may use the
 simplified view. See `VALIDATION.md` for the checks completed and their limits.
 
 ## Main files
@@ -84,7 +85,8 @@ simplified view. See `VALIDATION.md` for the checks completed and their limits.
 | `components/SupportPrompt.tsx` | Donation card |
 | `app/globals.css` | Original visual styling plus donation card styles |
 | `public/tex` | Desktop and mobile textures |
-| `public/stars.json` | Supplied star catalogue |
+| `data/stars.json` | Original catalogue. Run `npm run pack-stars` after editing it. |
+| `public/stars*.bin` | Ready-to-serve star catalogues for phones and larger screens |
 | `app/layout.tsx` | Page metadata, fonts and icons |
 
 The scientific methodology and source credits remain on the page. See
