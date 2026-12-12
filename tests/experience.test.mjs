@@ -109,3 +109,60 @@ test('progress fires once per milestone, scrubbing cannot manufacture watched co
   assert.equal(events.at(-1).detail.method,'scrub');
   assert.equal(events.filter(x=>x.name==='journey_progress').length,2);
 });
+
+test('controls fade in place, ignore tiny bounce, and wake up on return', () => {
+  const e=experience();
+  e.stageHeight=844; e.travelRange=4000; e.state.narrow=true;
+  const el=e.controlsRef.current={inert:false};
+  e.updateDepth(20,18); assert.equal(el.inert,false);
+  e.updateDepth(40,26); assert.equal(el.inert,true);
+  e.updateDepth(60,12); assert.equal(el.inert,true);
+  e.state.idle=true;
+  e.updateDepth(80,0); assert.equal(el.inert,false);
+  assert.equal(e.state.idle,false);
+});
+
+test('audio recovers after interruption, a frozen clock, and a fresh manual toggle', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  global.document={hidden:false};
+  t.after(()=>{delete global.document; delete global.window;});
+  let created=0;
+  class AC {
+    state='running'; currentTime=1; sampleRate=12;
+    constructor(){ created++; }
+    createGain(){return {connect(){},gain:{setTargetAtTime(){},cancelScheduledValues(){}}};}
+    createBiquadFilter(){return {connect(){},frequency:{},Q:{}};}
+    createDelay(){return {connect(){},delayTime:{}};}
+    createOscillator(){return {frequency:{},detune:{},connect(){},start(){}};}
+    createBuffer(){return {getChannelData(){return new Float32Array(48);}};}
+    createBufferSource(){return {connect(){},start(){}};}
+    async suspend(){this.state='suspended';}
+    async resume(){this.state='running';}
+    async close(){this.state='closed';}
+  }
+  global.window={webkitAudioContext:AC};
+  const e=experience();
+  assert.ok(e.startSound());
+  const first=e.ac;
+  document.hidden=true; e.pauseAudio();
+  assert.equal(first.state,'suspended');
+  t.mock.timers.tick(1000); assert.equal(created,1);
+  first.state='interrupted';
+  document.hidden=false; e.restoreAudio();
+  first.currentTime+=.5;
+  t.mock.timers.tick(700); assert.equal(e.ac,first);
+  e.pauseAudio(); e.restoreAudio();
+  t.mock.timers.tick(700);
+  assert.equal(first.state,'closed'); assert.equal(created,2);
+  t.mock.timers.tick(800);
+  assert.equal(e.retryAudio,true);
+  e.restoreAudio(true); assert.equal(created,3);
+  const old=e.ac;
+  e.stopSound(); e.startSound();
+  assert.equal(old.state,'closed'); assert.equal(created,4);
+  e.ac.currentTime+=.5;
+  t.mock.timers.tick(950);
+  assert.equal(e.ac.state,'running');
+  e.stopSound(); t.mock.timers.tick(500); e.restoreAudio();
+  assert.equal(e.ac,null);assert.equal(created,4);
+});

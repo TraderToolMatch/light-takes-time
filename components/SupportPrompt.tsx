@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { scheduleSupportPrompt } from '../lib/support-timer.mjs';
+import { scheduleSupportPrompt, observePrompt } from '../lib/support-timer.mjs';
 
 function report(name: string) {
   window.dispatchEvent(new CustomEvent('lighttakestime:event', {detail:{name, placement:'prompt'}}));
@@ -13,16 +13,17 @@ export default function SupportPrompt() {
   useEffect(() => {
     let storage: Storage | undefined;
     try { storage = window.sessionStorage; } catch {}
-    return scheduleSupportPrompt({ doc: document, storage, onShow: () => { report('support_shown'); setOpen(true); } });
+    return scheduleSupportPrompt({ doc: document, storage, onShow: () => setOpen(true) });
   }, []);
   useEffect(() => {
-    if (!open) return;
+    if (!open || !panel.current) return;
+    const unobserve = observePrompt(panel.current, () => report('support_shown'));
     previous.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss(); }
     };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    return () => { unobserve(); window.removeEventListener('keydown', onKey, true); };
   }, [open]);
   function dismiss() {
     report('support_dismissed');

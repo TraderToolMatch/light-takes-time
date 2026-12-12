@@ -163,7 +163,7 @@ export default class Experience extends React.Component {
     panel: false, sound: false, narrText: '', narrKicker: '', narrOn: false, narrow: false, reduced: false, toast: '', noGL: false, glReady: false, live: '',
     caption: false, wave: false, idle: false, hot: false, ctrlFocus: false, uiIn: false, dotGone: false };
   sectionRef = React.createRef(); stageRef = React.createRef(); dimRef = React.createRef(); navBgRef = React.createRef(); railRef = React.createRef(); navRef = React.createRef(); railThumbRef = React.createRef(); h1Ref = React.createRef(); oRef = React.createRef(); labelRef = React.createRef(); fadeRef = React.createRef();
-  trackRef = React.createRef(); photonRef = React.createRef(); dotRef = React.createRef(); beginRef = React.createRef();
+  controlsRef = React.createRef(); trackRef = React.createRef(); photonRef = React.createRef(); dotRef = React.createRef(); beginRef = React.createRef();
 
   mounted = false;
   timers = new Set();
@@ -194,9 +194,20 @@ export default class Experience extends React.Component {
     this.onVis = () => {
       cancelAnimationFrame(this.raf);
       if (document.visibilityState === 'visible') { this.lastRendered = 0; this.raf = requestAnimationFrame(this.frame); }
-      if (this.ac && this.state.sound) { if (document.hidden) this.ac.suspend(); else this.ac.resume(); }
+      if (document.hidden) this.pauseAudio();
+      else this.restoreAudio();
     };
     document.addEventListener('visibilitychange', this.onVis);
+    this.onAudioHide = () => this.pauseAudio();
+    this.onAudioShow = () => this.restoreAudio();
+    this.onAudioGesture = () => {
+      if (this.soundWanted && (this.retryAudio || this.ac?.state !== 'running')) this.restoreAudio(true);
+    };
+    window.addEventListener('pagehide', this.onAudioHide);
+    window.addEventListener('pageshow', this.onAudioShow);
+    window.addEventListener('focus', this.onAudioShow);
+    window.addEventListener('click', this.onAudioGesture, true);
+    window.addEventListener('keydown', this.onAudioGesture, true);
     this.loadGL();
     this.raf = requestAnimationFrame(this.frame);
   }
@@ -210,7 +221,13 @@ export default class Experience extends React.Component {
     this.mq && this.mq.removeEventListener && this.mq.removeEventListener('change', this.onMq);
     clearTimeout(this.narrTimer); clearTimeout(this.toastTimer); clearTimeout(this.capTimer); clearTimeout(this.navVisT);
     if (this.eng) { this.eng.dispose(); this.eng = null; }
-    if (this.ac) { try { this.ac.close(); } catch (e) {} this.ac = null; }
+    window.removeEventListener('pagehide', this.onAudioHide);
+    window.removeEventListener('pageshow', this.onAudioShow);
+    window.removeEventListener('focus', this.onAudioShow);
+    window.removeEventListener('click', this.onAudioGesture, true);
+    window.removeEventListener('keydown', this.onAudioGesture, true);
+    this.soundWanted = false;
+    this.disposeAudio();
   }
 
   async loadGL() {
@@ -452,6 +469,18 @@ export default class Experience extends React.Component {
     const progress = y / (this.travelRange || 1);
     const changed = this.lastY !== y;
     if (changed) { this.lastY = y; this.railAt = now; }
+    // Pin the transport to the viewport. A small dead band ignores bounce
+    // around the top edge and avoids repeated fades on touch devices.
+    const controls = this.controlsRef.current;
+    if (controls) {
+      const reading = y > (controls.inert ? 8 : 24);
+      if (reading !== controls.inert) {
+        controls.inert = reading;
+        if (reading) {
+          if (this.state.panel || this.state.ctrlFocus) this.setState({ panel:false, ctrlFocus:false });
+        } else this.poke();
+      }
+    }
     // Reading only changes contrast. The route and playback own the camera.
     const shade = this.state.reduced ? 0.77 : this.sim.mode !== 'hero' ? 0.52
       : (this.state.narrow ? 0.67 : 0.54) - 0.29 * clamp((progress - 0.60) / 0.20, 0, 1);
@@ -506,16 +535,71 @@ export default class Experience extends React.Component {
     if (e.key === 'Escape' && this.state.panel) { this.setState({ panel: false }); return; }
     if ((e.key === ' ' || e.code === 'Space') && this.sim.mode === 'journey') {
       const tg = e.target; if (tg && tg.closest && tg.closest('button, input, a, textarea, select, [role="slider"], [role="dialog"]')) return;
-      const rect = this.sectionRef.current.getBoundingClientRect(); if (rect.bottom < 80) return;
+      if (this.controlsRef.current?.inert || window.scrollY > 24) return;
       e.preventDefault(); this.togglePlay();
     }
   }
 
   // ——— sound ———
+  disposeAudio() {
+    clearTimeout(this.audioProbe);
+    clearTimeout(this.audioFade);
+    const ac = this.ac;
+    this.ac = null;
+    this.master = null;
+    if (!ac) return;
+    ac.onstatechange = null;
+    try { if (ac.state !== 'closed') ac.close().catch(() => {}); } catch {}
+  }
+  pauseAudio() {
+    clearTimeout(this.audioProbe);
+    this.audioAway = true;
+    const ac = this.ac;
+    if (!ac) return;
+    if (!this.soundWanted) { this.disposeAudio(); return; }
+    try { ac.suspend().catch(() => {}); } catch {}
+  }
+  restoreAudio(gesture = false, rebuilt = false) {
+    if (document.hidden || !this.soundWanted) return;
+    this.audioAway = false;
+    if (!this.ac || this.ac.state === 'closed' || (gesture && this.retryAudio)) {
+      if (!this.createAudio()) { this.retryAudio = true; return; }
+      rebuilt = true;
+    }
+    const ac = this.ac, before = ac.currentTime;
+    this.retryAudio = false;
+    // Safari can leave resume() pending, or report "running" while its
+    // audio clock is frozen. Verify forward progress without awaiting it.
+    try { ac.resume().catch(() => { if (this.ac === ac) this.retryAudio = true; }); }
+    catch { this.retryAudio = true; }
+    clearTimeout(this.audioProbe);
+    this.audioProbe = setTimeout(() => {
+      this.audioProbe = null;
+      if (this.ac !== ac || !this.soundWanted || this.audioAway || document.hidden) return;
+      if (ac.state === 'running' && ac.currentTime > before) { this.retryAudio = false; return; }
+      if (!rebuilt) {
+        this.disposeAudio();
+        this.restoreAudio(false, true);
+      } else {
+        // Autoplay may require a new gesture. Retry synchronously on the next tap.
+        this.retryAudio = true;
+      }
+    }, 650);
+  }
   startSound() {
-    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
-    if (!this.ac) {
-      const ac = new AC(), master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination);
+    if (!this.createAudio()) return false;
+    this.soundWanted = true;
+    this.restoreAudio(false, true);
+    return true;
+  }
+  createAudio() {
+    this.disposeAudio();
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    try {
+      const ac = new AC();
+      this.ac = ac;
+      const master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination);
       const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.Q.value = 0.3; lp.connect(master);
       const delay = ac.createDelay(2); delay.delayTime.value = 0.9; const fb = ac.createGain(); fb.gain.value = 0.42; const wet = ac.createGain(); wet.gain.value = 0.5;
       lp.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(master);
@@ -532,14 +616,30 @@ export default class Experience extends React.Component {
       const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = 0.6;
       const ng = ac.createGain(); ng.gain.value = 0.12; src.connect(bp); bp.connect(ng); ng.connect(lp); src.start();
       const nl = ac.createOscillator(); nl.frequency.value = 0.05; const nlg = ac.createGain(); nlg.gain.value = 220; nl.connect(nlg); nlg.connect(bp.frequency); nl.start();
-      this.ac = ac; this.master = master;
-    }
-    this.ac.resume(); const tt = this.ac.currentTime; this.master.gain.cancelScheduledValues(tt); this.master.gain.setValueAtTime(this.master.gain.value, tt); this.master.gain.setTargetAtTime(0.34, tt, 1.4);
-    return true;
+      this.master = master;
+      master.gain.setTargetAtTime(0.34, ac.currentTime, 0.65);
+      ac.onstatechange = () => {
+        if (this.ac !== ac || !this.soundWanted || this.audioAway || document.hidden || this.audioProbe) return;
+        if (ac.state === 'running') this.retryAudio = false;
+        else if (!this.retryAudio) this.restoreAudio();
+      };
+      return true;
+    } catch { this.disposeAudio(); return false; }
   }
-  stopSound() { if (!this.ac) return; const tt = this.ac.currentTime; this.master.gain.cancelScheduledValues(tt); this.master.gain.setTargetAtTime(0, tt, 0.25); this.later(() => { if (!this.state.sound && this.ac) this.ac.suspend(); }, 1500); }
+  stopSound() {
+    this.soundWanted = false;
+    this.retryAudio = false;
+    clearTimeout(this.audioProbe);
+    const ac = this.ac;
+    if (!ac || ac.state !== 'running') { this.disposeAudio(); return; }
+    this.master.gain.cancelScheduledValues(ac.currentTime);
+    this.master.gain.setTargetAtTime(0, ac.currentTime, 0.08);
+    this.audioFade = setTimeout(() => {
+      if (!this.soundWanted && ac === this.ac) this.disposeAudio();
+    }, 420);
+  }
   chime() {
-    if (!this.state.sound || !this.ac) return; const ac = this.ac, t0 = ac.currentTime;
+    if (!this.soundWanted || this.ac?.state !== 'running') return; const ac = this.ac, t0 = ac.currentTime;
     [[523.25, 0.05], [783.99, 0.035], [1046.5, 0.015]].forEach(([f, g]) => {
       const o = ac.createOscillator(); o.frequency.value = f; const gn = ac.createGain();
       gn.gain.setValueAtTime(0.0001, t0); gn.gain.exponentialRampToValueAtTime(g, t0 + 0.08); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + 4.5);
@@ -752,7 +852,7 @@ export default class Experience extends React.Component {
       </div>
     </>}
 
-    <div className="controls" onFocusCapture={ctrlFocusIn} onBlurCapture={ctrlFocusOut} style={{"position": "absolute", "zIndex": "8", "left": "0", "right": "0", "bottom": "0", "padding": "56px max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left))", "background": "transparent", "textShadow": "0 0 14px rgba(0,0,0,0.85), 0 0 3px rgba(0,0,0,0.6)", "opacity": ctrlOpacity, "transition": "opacity 0.9s ease"}}>
+    <div ref={this.controlsRef} className="controls" onFocusCapture={ctrlFocusIn} onBlurCapture={ctrlFocusOut} style={{"position": "fixed", "zIndex": "8", "left": "0", "right": "0", "bottom": "0", "padding": "56px max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left))", "background": "transparent", "textShadow": "0 0 14px rgba(0,0,0,0.85), 0 0 3px rgba(0,0,0,0.6)", "opacity": ctrlOpacity}}>
       <div style={{"maxWidth": "1100px", "margin": "0 auto", "position": "relative"}}>
 
         {panel && <>
@@ -922,7 +1022,21 @@ export default class Experience extends React.Component {
   <div style={{"marginTop": "88px", "maxWidth": "860px"}}>
     <h2 style={{"fontSize": "24px", "fontWeight": "400", "letterSpacing": "-0.015em", "margin": "0 0 16px", "color": "#f3ead8"}}>{"Every route at a glance"}</h2>
     <p style={{color:'var(--color-neutral-300)',lineHeight:1.55}}>Choose a route to see how the travel time is calculated and try it in the simulator.</p>
-    <div className="route-table" tabIndex={0} role="region" aria-label="Route comparison">
+    <ul className="route-list" aria-label="Route comparison">
+      {ROUTES.map(route => (
+        <li key={route.id}>
+          <div className="route-summary">
+            <a href={'/light-travel-time/' + route.slug}>{route.label}<span aria-hidden="true"> ↗</span></a>
+            <span><span className="sr-only">Light time </span>{durShort(route.T)}</span>
+          </div>
+          <dl>
+            <div><dt>Average distance</dt><dd>{Math.round(route.km).toLocaleString('en-US')} km</dd></div>
+            <div><dt>Time range</dt><dd>{route.range}</dd></div>
+          </dl>
+        </li>
+      ))}
+    </ul>
+    <div className="route-table" role="region" aria-label="Route comparison">
       <table className={"table"} style={{"width": "100%", "tableLayout": "fixed", "fontSize": "clamp(12px, 3.2vw, 15px)", "fontVariantNumeric": "tabular-nums", "overflowWrap": "anywhere"}}>
         <thead><tr><th scope={"col"}>{"Route"}</th><th scope={"col"}>{"Average distance"}</th><th scope={"col"}>{"Light time"}</th><th scope={"col"}>{"Range"}</th></tr></thead>
         <tbody>
@@ -931,9 +1045,7 @@ export default class Experience extends React.Component {
               <td><a href={'/light-travel-time/' + route.slug}>{route.label}</a></td>
               <td>{Math.round(route.km).toLocaleString('en-US')} km</td>
               <td>{durShort(route.T)}</td>
-              <td>{route.range.split(' – ').map((limit, index) => (
-                <span key={index}>{index === 0 ? limit + ' – ' : limit}</span>
-              ))}</td>
+              <td>{route.range}</td>
             </tr>
           ))}
         </tbody>

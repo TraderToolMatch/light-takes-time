@@ -22,12 +22,12 @@ export default function Privacy() {
       See <a href="https://vercel.com/legal/privacy-policy">Vercel’s privacy policy</a> and the
       <a href="https://developers.google.com/fonts/faq/privacy"> Google Fonts privacy FAQ</a>.</p>
     <p>The first-party cookie <code>__Host-ltt-analytics-v1</code> remembers your decision for 180 days.
-      The tab stores <code>ltt:support-prompt:v1</code> in session storage to prevent repeated support prompts.
+      The tab uses <code>ltt:support-prompt:v1</code> in session storage to count visible time across pages and show the support prompt once after a minute.
       These settings contain no unique visitor ID. Blocking storage may cause prompts to appear again.</p>
     <h2>Optional analytics</h2>
     <p>Only with your consent will I load Google Tag Manager and Google Analytics 4 to understand how people use the simulator and improve it.
       Google receives a browser identifier, page and referral information, approximate location, device and browser details, and interactions.
-      These include scroll depth, routes, playback progress, speed, view, pauses, skips, arrivals, guide links and support clicks.
+      These include scroll depth, routes, playback progress, speed, view, pauses, skips, arrivals, guide links, support prompt views, dismissals and support clicks.
       I don’t use advertising tags or session recordings.</p>
     <p>Google Analytics uses first-party cookies named <code>_ga</code> and <code>_ga_*</code> to distinguish browsers and sessions.
       The site requests a 180-day lifetime without renewal on each visit. Browser limits may shorten this.

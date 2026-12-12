@@ -49,14 +49,13 @@ npm start
 
 - The footer's left-hand credit is replaced by a support link. The existing
   right-hand “Website by Evan.” signature remains.
-- After **120,001 milliseconds of visible-page time**, a small, dismissible
+- After **60,001 milliseconds of visible-page time**, a small, dismissible
   support card explains that the project is free, ad-free and educational.
 - Hidden-tab time does not count. The card appears once per browser tab session,
-  and stays dismissed across refreshes in that tab. Reloading before it appears
-  restarts the timer.
+  and stays dismissed across refreshes in that tab. The timer carries over across the simulator and route guides in that tab.
 - “Keep exploring”, the close button, or Escape dismisses it. It does not pause
   the journey or steal keyboard focus. Donations open in a separate tab.
-- The support card uses a session flag. Analytics is optional and disabled until acceptance.
+- The support card uses a session timer. Analytics is optional and disabled until acceptance.
 
 ## Analytics
 
@@ -68,6 +67,8 @@ Use journey_started → journey_progress (25, 50, 75) → arrival_reached for th
 Filter arrival_method to natural to exclude skips and scrubbing. Progress tracks simulation time,
 including accelerated playback. Compare journey_route, playback_speed and view_mode.
 Use support_shown and support_clicked with support_placement = prompt to measure the prompt.
+A view counts once when at least half the panel enters a visible tab. Use Total users for people
+and Event count for repeated clicks. Filter support_placement by prompt, footer or guide.
 A click alone cannot confirm a donation. Check guide_launch, guide_opened and scroll_depth for reading behavior.
 Only consenting visitors are represented. Do not initialize a second Google tag or enable automatic enhanced measurement without reviewing the policy.
 

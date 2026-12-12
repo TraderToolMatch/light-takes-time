@@ -71,3 +71,21 @@ test('privacy page and preview builds never load analytics',()=>{
   const g=fixture();g.win.location.origin='https://preview.vercel.app';g.start();
   assert.equal(g.scripts.length,0);
 });
+
+test('coffee links count one click per activation with placement and consent',()=>{
+  const f=fixture();
+  const hit = (where,type='click',button=0)=>{
+    const event = new Event(type);
+    const anchor = {href:'https://buymeacoffee.com/lighttakestime',closest:s=>s===where};
+    Object.defineProperties(event,{target:{value:{closest:()=>anchor}},button:{value:button}});
+    f.doc.dispatchEvent(event);
+  };
+  hit('.support-card');
+  f.start();
+  f.emit({name:'support_shown',placement:'prompt'});
+  hit('.support-card'); hit('.guide'); hit('footer','auxclick',1); hit('footer','auxclick',2);
+  f.stop(); hit('footer');
+  assert.deepEqual(f.win.dataLayer.slice(3).map(e=>[e[1],e[2].support_placement]),[
+    ['support_shown','prompt'],['support_clicked','prompt'],['support_clicked','guide'],['support_clicked','footer']
+  ]);
+});

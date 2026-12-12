@@ -14,16 +14,34 @@ h1,h2,h3,h4 { font-family:var(--font-body); font-weight:500; }
 @media (max-width:599px), (max-height:599px) {
   :root { --earth-map:url(/tex/mobile/earth_day.webp); }
 }
-.route-table { overflow-x:auto; }
-@media (max-width:560px) {
-  .route-table .table { font-size:clamp(11px,3.05vw,14px) !important; line-height:1.45; }
-  .route-table .table th { font-size:clamp(9px,2.5vw,11px); letter-spacing:.04em; color:#c6c6d0; }
-  .route-table .table :is(th,td) { padding:9px 3px; vertical-align:top; }
-  .route-table th:nth-child(1) { width:21%; }
-  .route-table th:nth-child(2) { width:30%; }
-  .route-table th:nth-child(3) { width:20%; }
-  .route-table th:nth-child(4) { width:29%; }
-  .route-table td:last-child span { display:block; white-space:nowrap; }
+.controls { transition:opacity .38s ease-out; }
+.controls[inert] { pointer-events:none; opacity:0 !important; transition-duration:.23s; }
+.route-list { display:none; }
+.route-table .table td { white-space:nowrap; }
+.route-table th:first-child { width:21%; }
+.route-table th:nth-child(2) { width:27%; }
+.route-table th:nth-child(3) { width:20%; }
+.route-table th:last-child { width:32%; }
+@media (max-width:799px) {
+  .route-table { display:none; }
+  .route-list {
+    display:block; padding:0; margin:24px 0 0; list-style:none; font-variant-numeric:tabular-nums;
+    background:linear-gradient(115deg,#101420db,#090b13b8); border:1px solid #c1cde22b;
+    border-radius:18px; padding-inline:clamp(14px,4.6vw,24px);
+  }
+  .route-list li { padding:12px 0 19px; }
+  .route-list li + li { border-top:1px solid #c1cde22b; }
+  .route-summary,.route-list dl > div {
+    display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:3px 8px;
+  }
+  .route-summary { font-size:clamp(15px,4.25vw,18px); font-weight:500; color:#f8f2e7; }
+  .route-summary a { display:inline-flex; align-items:center; min-height:44px; gap:6px; text-decoration:none; }
+  .route-summary a:hover { text-decoration:underline; text-underline-offset:4px; }
+  .route-summary a span { font-size:.8em; }
+  .route-summary > span,.route-list dd { white-space:nowrap; }
+  .route-list dl { display:grid; gap:6px; margin:2px 0 0; line-height:1.55; font-size:clamp(13px,3.55vw,15px); }
+  .route-list dt { color:#b0b6ca; }
+  .route-list dd { color:#e7e9f2; margin:0 0 0 auto; }
 }
 /* — tables — */
 .table { width: 100%; border-collapse: collapse; font-size: 14px; }
