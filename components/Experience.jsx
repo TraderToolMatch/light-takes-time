@@ -180,6 +180,8 @@ export default class Experience extends React.Component {
     mq.addEventListener && mq.addEventListener('change', this.onMq);
     const reduced = mq.matches; if (reduced) this.sim.view = 'overview';
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(this.stageRef.current);
+    this.ro.observe(this.sectionRef.current);
+    this.ro.observe(this.sectionRef.current.parentElement);
     this.onKey = e => { this.poke(); this.handleKey(e); }; window.addEventListener('keydown', this.onKey);
     this.onDown = e => { this.poke(); if (this.state.panel && !e.target.closest('[data-panel],.support-card')) this.setState({ panel: false }); };
     window.addEventListener('pointerdown', this.onDown);
@@ -232,21 +234,22 @@ export default class Experience extends React.Component {
     const el = this.stageRef.current; if (!el) return;
     const W = el.clientWidth, H = el.clientHeight;
     if (!W || !H) return;
-    // Read the CSS positioning mode only on layout changes. Safari can resize its
-    // visual viewport as the toolbar slides away without resizing this section.
-    this.nativeScroll = getComputedStyle(el.parentElement).position === 'absolute';
-    this.stageHeight = H;
-    if (this.nativeScroll && this.h1Ref.current) {
+    // Measure the full page only on layout changes, never during a scroll.
+    // The small viewport frames the controls, the large one covers exposed sky.
+    const section = this.sectionRef.current;
+    const frameH = Math.min(H, section.clientHeight);
+    this.stageHeight = frameH;
+    this.travelRange = Math.max(1, section.parentElement.clientHeight - H);
+    const narrow = W < 900 || W / frameH < 0.85 || frameH < 560;
+    if (narrow && this.h1Ref.current) {
       this.h1Ref.current.style.removeProperty('mask-image');
       this.h1Ref.current.style.removeProperty('-webkit-mask-image');
       this.h1Ref.current.style.removeProperty('transform');
     }
-    const narrow = W < 900 || W / H < 0.85 || H < 560;
     if (narrow !== this.state.narrow) this.setState({ narrow });
     if (this.eng) {
-      this.eng.setNativeScroll(this.nativeScroll);
       this.eng.setNarrow(narrow);
-      this.eng.resize(W, H);
+      this.eng.resize(W, H, frameH);
     }
   }
   route() { return routeById(this.sim.routeId); }
@@ -411,10 +414,7 @@ export default class Experience extends React.Component {
   frame(now) {
     if (!this.mounted || document.hidden) return;
     this.raf = requestAnimationFrame(this.frame);
-    // Mobile scrolls the entire canvas out of view. Continue the simulation clock
-    // below the fold, but skip GPU work. Desktop keeps its fixed animated sky.
-    const y = Math.max(0, window.scrollY || 0);
-    const offscreen = this.nativeScroll && y >= this.stageHeight;
+    const y = clamp(window.scrollY || 0, 0, this.travelRange || 1);
     const reading = y >= this.stageHeight && now - (this.railAt || 0) > 1600 && y === this.lastY;
     const interval = reading ? 100 : this.state.reduced ? (this.sim.playing ? 33 : 100) : 1000 / 60;
     if (this.lastRendered && now - this.lastRendered < interval - 1) return;
@@ -428,21 +428,29 @@ export default class Experience extends React.Component {
     this.pumpNarr(now);
     if (this.state.sound && !this.state.reduced && now - (this.waveAt || 0) > 700) { this.waveAt = now; this.setState({ wave: !this.state.wave }); }
     this.updateDepth(now, y);
-    if (this.eng && !offscreen) {
+    if (this.eng) {
       const s = this.sim, r = this.route();
       try { this.eng.frame(now, { throttled: interval > 20, p: s.mode === 'journey' || this.introSwitched ? s.elapsed / r.T : 0, arrived: s.arrived, method: s.method, arriveAt: s.arriveAt }); }
       catch (err) { if (!this.frameErr) { this.frameErr = true; console.error('Scene frame error', err); this.useFallback(); } }
-      if (!this.nativeScroll) this.applyMask();
+      if (!this.state.narrow && y < this.stageHeight) this.applyMask();
     }
     const st = this.state;
     if (st.mode === 'journey' && !st.idle && st.playing && !st.panel && !st.ctrlFocus && now - this.lastActive > 4500) this.setState({ idle: true });
     this.sync(false);
   }
   updateDepth(now, y) {
-    const se = document.scrollingElement || document.documentElement;
-    const H = this.stageHeight || window.innerHeight || 800;
+    const H = this.stageHeight || 800;
     const k = clamp(y / H, 0, 1.6);
-    if (!this.nativeScroll && this.dimRef.current) this.dimRef.current.style.opacity = String(Math.min(1, k) * 0.22);
+    const progress = y / (this.travelRange || 1);
+    const changed = this.lastY !== y;
+    if (changed) { this.lastY = y; this.railAt = now; }
+    // Fade through darkness when leaving an active simulation. Its clock
+    // continues while the article uses the same flight path as the homepage.
+    const active = this.sim.mode !== 'hero';
+    const transition = active ? clamp(1 - Math.abs(k - 0.72) / 0.27, 0, 1) : 0;
+    const shade = this.state.reduced ? 0.77 : (this.state.narrow ? 0.67 : 0.54) - 0.29 * clamp((progress - 0.60) / 0.20, 0, 1);
+    if (this.dimRef.current) this.dimRef.current.style.opacity = String(Math.max(transition, clamp(k / 0.76, 0, 1) * shade));
+    if (this.eng) this.eng.setScroll(progress, k >= 0.72);
     const nav = this.navRef.current;
     if (nav) {
       const prevY = this.navY == null ? y : this.navY, dy = y - prevY; this.navY = y;
@@ -460,23 +468,18 @@ export default class Experience extends React.Component {
     }
     if (this.navBgRef.current) this.navBgRef.current.style.opacity = String(clamp((k - 0.4) * 2, 0, 1));
     const rail = this.railRef.current, thumb = this.railThumbRef.current;
-    if (!this.nativeScroll && rail && thumb && se) {
-      const max = Math.max(1, se.scrollHeight - H), frac = H / Math.max(H, se.scrollHeight), th = Math.max(48, frac * H);
-      thumb.style.height = th + 'px'; thumb.style.transform = 'translateY(' + ((y / max) * (H - th)).toFixed(1) + 'px)';
-      if (this.lastY !== y) { this.lastY = y; this.railAt = now; }
+    if (!this.state.narrow && rail && thumb) {
+      const max = this.travelRange || 1, th = Math.max(48, H * H / (max + H));
+      thumb.style.height = th + 'px'; thumb.style.transform = 'translateY(' + (progress * (H - th)).toFixed(1) + 'px)';
       rail.style.opacity = now - (this.railAt || -1e9) < 1200 ? '1' : '0';
     }
-    if (this.nativeScroll) {
-      if (this.lastY !== y) { this.lastY = y; this.railAt = now; }
-      if (this.labelRef.current) this.labelRef.current.style.opacity = '1';
-      return;
-    }
     if (this.labelRef.current) this.labelRef.current.style.opacity = k > 0.03 ? '0' : '1';
+    if (this.state.narrow) return;
     const p = this.ptr || { x: 0, y: 0 }; this.ps = this.ps || { x: 0, y: 0 };
     const a = this.state.reduced ? 0 : 0.045;
     this.ps.x += ((this.state.reduced ? 0 : p.x) - this.ps.x) * a * 1.6; this.ps.y += ((this.state.reduced ? 0 : p.y) - this.ps.y) * a * 1.6;
     if (this.eng) {
-      this.eng.setScroll(y); this.eng.setPointer(this.ps.x, this.ps.y);
+      this.eng.setPointer(this.ps.x, this.ps.y);
       if (!(this.anchorTick > 0)) {
         this.anchorTick = 20; const o = this.oRef.current;
         if (o && !this.state.narrow && this.sim.mode === 'hero') { const r = o.getBoundingClientRect(); if (r.width) this.eng.setHeroAnchor(r.right - r.width * 0.3 + this.ps.x * 5); }
@@ -634,12 +637,12 @@ export default class Experience extends React.Component {
     return (
 <div id={"top"} style={{"overflowX": "clip", "background": "transparent", "color": "var(--color-text)", "fontFamily": "var(--font-body)", "minWidth": "0"}}>
 
-<section ref={sectionRef} className="journey" aria-label={"Light Takes Time interactive journey"} style={{"position": "relative", "height": "100svh", "minHeight": "520px", "overflow": "hidden", "background": "transparent", "touchAction": "manipulation"}}>
   <div className="scene-layer" aria-hidden="true">
     <div ref={stageRef} role={"img"} aria-label={sceneLabel} style={{"position": "absolute", "inset": "0", "opacity": stageOpacity, "transition": "opacity 1.6s ease"}}></div>
     <div ref={dimRef} style={{"position": "absolute", "inset": "0", "background": "#06070c", "opacity": "0"}}></div>
   </div>
 
+<section ref={sectionRef} className="journey" aria-label={"Light Takes Time interactive journey"} style={{"position": "relative", "height": "100svh", "minHeight": "520px", "overflow": "hidden", "background": "transparent", "touchAction": "manipulation"}}>
   {noGL && <>
     <div aria-hidden={"true"} style={{"position": "absolute", "inset": "0", "overflow": "hidden"}}>
       <div style={{"position": "absolute", "right": "-22vmax", "bottom": "-58vmax", "width": "110vmax", "height": "110vmax", "borderRadius": "50%", "background": "radial-gradient(circle at 28% 26%, rgba(6,7,12,0) 34%, rgba(6,7,12,0.97) 64%), var(--earth-map) 40% 30% / cover", "boxShadow": "-6px -10px 60px rgba(110,160,255,0.22)"}}></div>
@@ -951,7 +954,7 @@ export default class Experience extends React.Component {
         <li><a href={"https://nssdc.gsfc.nasa.gov/planetary/factsheet/"} rel={"noopener"} target={"_blank"}>{"NASA NSSDCA: Planetary Fact Sheet (Mars and Jupiter distances, perihelion and aphelion)"}</a></li>
         <li><a href={"https://science.nasa.gov/moon/facts/"} rel={"noopener"} target={"_blank"}>{"NASA Science · Moon facts"}</a></li>
         <li>{"Sun, Earth, Moon, Mars and Jupiter textures: "}<a href={"https://www.solarsystemscope.com/textures/"} rel={"noopener"} target={"_blank"}>{"Solar System Scope"}</a>{", licensed "}<a href={"https://creativecommons.org/licenses/by/4.0/"} rel={"noopener"} target={"_blank"}>{"CC BY 4.0"}</a>{", via "}<a href={"https://commons.wikimedia.org/wiki/Category:Solar_System_Scope"} rel={"noopener"} target={"_blank"}>{"Wikimedia Commons"}</a></li>
-        <li>{"Behind the catalogued stars, a fainter layer of up to 42,000 points (fewer on phones) is generated to follow the Milky Way’s density. Those points are illustrative, not real stars. The catalogued stars keep their relative positions. On phones the sky scrolls with the page."}</li>
+        <li>{"Behind the catalogued stars, a fainter layer of up to 42,000 points (fewer on phones) is generated to follow the Milky Way’s density. Those points are illustrative, not real stars. The catalogued stars keep their relative positions. As you scroll, Earth turns and the view sweeps across the Milky Way. This motion is illustrative."}</li>
         <li>{"Up to 28,424 stars down to magnitude 7.6, slightly fainter than the naked-eye limit. Positions, magnitudes and colours: Hipparcos and Tycho catalogue data via "}<a href={"https://github.com/ofrohn/d3-celestial"} rel={"noopener"} target={"_blank"}>{"d3-celestial"}</a>{" (BSD 3-Clause). The Milky Way glow is an approximation placed using galactic coordinates, not a photograph."}</li>
         <li>{"3D rendering: "}<a href={"https://threejs.org"} rel={"noopener"} target={"_blank"}>{"three.js"}</a>{" (MIT licence)"}</li>
       </ul>

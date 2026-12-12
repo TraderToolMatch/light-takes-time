@@ -36,7 +36,7 @@ for (const [width, height] of [[320,568],[390,844],[844,390],[768,1024],[1440,90
     global.window = { innerWidth:width, innerHeight:height, devicePixelRatio:3 };
     global.document = { createElement:element };
     t.after(() => { delete global.window; delete global.document; });
-    let count = 0, resizeCount = 0, position, cataloguePath, stars, ratio;
+    let count = 0, resizeCount = 0, position, cataloguePath, stars, ratio, sky, spin, visible;
     t.mock.method(global, 'fetch', async path => {
       cataloguePath = path;
       const data = asset(path);
@@ -53,7 +53,15 @@ for (const [width, height] of [[320,568],[390,844],[844,390],[768,1024],[1440,90
         scene.updateMatrixWorld();
         assert.ok(camera.projectionMatrix.elements.every(Number.isFinite));
         assert.ok(camera.matrixWorldInverse.elements.every(Number.isFinite));
+        const view = new THREE.Frustum().setFromProjectionMatrix(
+          new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        visible = false;
         scene.traverseVisible(obj => {
+          if (obj.material?.uniforms?.dayMap) {
+            spin = obj.rotation.y;
+            visible = view.intersectsObject(obj);
+          }
+          if (obj.isPoints && obj.geometry.attributes.color) sky = obj.parent.quaternion.clone();
           assert.ok(obj.matrixWorld.elements.every(Number.isFinite));
           if (obj.isPoints && obj.geometry.attributes.color) stars = obj.geometry.attributes.position.count;
         });
@@ -73,7 +81,8 @@ for (const [width, height] of [[320,568],[390,844],[844,390],[768,1024],[1440,90
     engine.setNarrow(narrow);
     engine.resize(width,height);
     engine.frame(16, {p:0});
-    assert.ok(Object.values(engine.heroEarth()).every(Number.isFinite));
+    if (narrow) assert.equal(engine.heroEarth(), null);
+    else assert.ok(Object.values(engine.heroEarth()).every(Number.isFinite));
     assert.ok(width * height * ratio ** 2 <= (mobile ? 1600000 : 5000000) + 1);
     assert.equal(cataloguePath, mobile ? '/stars-mobile.bin' : '/stars.bin');
     assert.equal(stars, mobile ? 9412 : 28424);
@@ -92,18 +101,43 @@ for (const [width, height] of [[320,568],[390,844],[844,390],[768,1024],[1440,90
     const sizes = resizeCount;
     engine.resize(width, height);
     assert.equal(resizeCount, sizes, 'unchanged viewport should not clear the canvas');
+    engine.resize(width, height, height - 42);
+    engine.resize(width, height);
+    assert.equal(resizeCount, sizes, 'toolbar changes must not clear the canvas');
+    engine.setScroll(0.5, true);
+    engine.frame(700, {p:0.5});
+    assert.ok(visible, 'articles also show Earth during an active journey');
+    engine.setScroll(0, false);
+    engine.frame(716, {p:0.5});
+    assert.ok(!visible, 'return to the selected Sun to Jupiter route');
+
     engine.setMode('hero');
-    engine.setReduced(true);
-    engine.setNativeScroll(true);
-    engine.frame(700, {p:0});
-    const atTop = position;
-    engine.setScroll(200);
-    engine.frame(716, {p:0});
-    assert.deepEqual(position, atTop, 'native scroll must not move the camera a second time');
-    assert.equal(engine.heroEarth(), null);
-    engine.setNativeScroll(false);
-    engine.setScroll(200);
+    engine.cut();
     engine.frame(732, {p:0});
-    assert.notDeepEqual(position, atTop, 'desktop should still use the camera to scroll');
+    const opening = {spin, sky};
+    let now = 732;
+    const scroll = (progress, frames = 100) => {
+      engine.setScroll(progress, progress > 0.15);
+      for (let i=0; i<frames; i++) engine.frame(now += 16, {p:0});
+    };
+    scroll(0.5, 1);
+    assert.ok(spin > opening.spin && spin < opening.spin + 0.5, 'smooth the first frame of a fast swipe');
+    scroll(0.5);
+    assert.ok(visible && spin > opening.spin + 2, 'Earth rotates through the middle of the article');
+    const middle = sky;
+    assert.ok(middle.angleTo(opening.sky) > 0.25);
+    scroll(0.67);
+    assert.ok(visible, 'Earth stays until the last third');
+    scroll(1.2);
+    assert.ok(!visible && sky.angleTo(middle) > 0.7, 'sweep across the galaxy beyond Earth');
+    scroll(-0.2);
+    assert.ok(visible && Math.abs(spin - opening.spin) < 0.06);
+    assert.ok(sky.angleTo(opening.sky) < 0.001, 'reverse the sky when scrolling up');
+
+    engine.setReduced(true);
+    engine.frame(now += 16, {p:0});
+    const still = {position, sky, spin};
+    scroll(1);
+    assert.deepEqual({position, sky, spin}, still, 'honor reduced motion');
   });
 }
