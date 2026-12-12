@@ -16,8 +16,13 @@ educational content are preserved as React components and a bundled Three.js sce
 
 No database, API keys, payment integration, or required environment variables.
 Both donation links go directly to https://buymeacoffee.com/lighttakestime.
-If connecting a custom domain, set `NEXT_PUBLIC_SITE_URL` to its complete HTTPS
-URL in Vercel and redeploy. Otherwise Vercel's hostname is used for SEO metadata.
+Production uses https://lighttakestime.com/ for canonical links, social previews
+and the five-page sitemap. The www hostname redirects at Vercel. The original
+public Vercel alias redirects in next.config.mjs. Update both redirects when
+changing the production hostname, along with the site URL in lib/site-url.ts.
+
+The guide pages and simulator share lib/distances.json. After a production build,
+run `node scripts/check-seo.mjs` to validate the crawlable pages and links.
 
 Vercel's Git import expects a repository, not a ZIP upload. Alternatively, with
 the Vercel CLI installed, run `vercel` from this folder for a preview deployment.

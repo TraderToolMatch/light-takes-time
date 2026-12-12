@@ -3,6 +3,14 @@ const config = {
   reactStrictMode: true,
   outputFileTracingRoot: import.meta.dirname,
   poweredByHeader: false,
+  async redirects() {
+    return [{
+      source: '/:path*',
+      has: [{ type: 'host', value: 'light-takes-time-cinematic[.]vercel[.]app' }],
+      destination: 'https://lighttakestime.com/:path*',
+      permanent: true,
+    }];
+  },
   async headers() {
     return [
       { source: '/tex/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }] },

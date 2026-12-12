@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
-import { siteUrl } from '../lib/site-url';
+import { absolute } from '../lib/site-url';
+import distances from '../lib/distances.json';
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [{ url: siteUrl.href, changeFrequency: 'monthly', priority: 1 }];
+  return ['/', ...distances.routes.map(r => '/light-travel-time/' + r.slug)].map(path => ({ url: absolute(path) }));
 }

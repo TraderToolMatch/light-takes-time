@@ -1,0 +1,9 @@
+{
+  "speed": 299792.458,
+  "routes": [
+    { "id": "earth-moon", "slug": "earth-to-moon", "from": "earth", "to": "moon", "km": 384400, "range": "1.21 – 1.35 s" },
+    { "id": "sun-earth", "slug": "sun-to-earth", "from": "sun", "to": "earth", "km": 149597870.7, "range": "8 min 11 s – 8 min 27 s" },
+    { "id": "sun-mars", "slug": "sun-to-mars", "from": "sun", "to": "mars", "km": 228000000, "range": "11 min 29 s – 13 min 52 s" },
+    { "id": "sun-jupiter", "slug": "sun-to-jupiter", "from": "sun", "to": "jupiter", "km": 778500000, "range": "41 min 10 s – 45 min 23 s" }
+  ]
+}

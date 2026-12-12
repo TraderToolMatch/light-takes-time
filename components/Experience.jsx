@@ -1,17 +1,19 @@
 "use client";
 import React from "react";
 
-const C_KMS = 299792.458;
+import distances from '../lib/distances.json';
+const C_KMS = distances.speed;
 const NAME = { sun: 'Sun', earth: 'Earth', moon: 'Moon', mars: 'Mars', jupiter: 'Jupiter' };
-const EARTH_KM = 149597870.7;
+const byId = Object.fromEntries(distances.routes.map(r => [r.id, r]));
+const EARTH_KM = byId['sun-earth'].km;
 const ROUTES = [
-  { id: 'earth-moon', from: 'earth', to: 'moon', km: 384400, trueScale: true, tag: 'A quick demonstration', milestones: [],
+  { ...byId['earth-moon'], trueScale: true, tag: 'A quick demonstration', milestones: [],
     note: 'Average Earth–Moon distance (the semi-major axis of the Moon’s orbit). It varies from about 363,000 to 406,000 km.' },
-  { id: 'sun-earth', from: 'sun', to: 'earth', km: EARTH_KM, tag: 'The signature journey', milestones: [['Mercury', 57.9e6], ['Venus', 108.2e6]],
+  { ...byId['sun-earth'], tag: 'The signature journey', milestones: [['Mercury', 57.9e6], ['Venus', 108.2e6]],
     note: 'One astronomical unit, the average Earth–Sun distance. Over a year it varies from about 147.1 to 152.1 million km.' },
-  { id: 'sun-mars', from: 'sun', to: 'mars', km: 228.0e6, tag: 'Past Earth’s orbit', milestones: [['Mercury', 57.9e6], ['Venus', 108.2e6], ['Earth', EARTH_KM]],
+  { ...byId['sun-mars'], tag: 'Past Earth’s orbit', milestones: [['Mercury', 57.9e6], ['Venus', 108.2e6], ['Earth', EARTH_KM]],
     note: 'Mars’s average distance from the Sun. It varies from about 206.7 to 249.3 million km.' },
-  { id: 'sun-jupiter', from: 'sun', to: 'jupiter', km: 778.5e6, tag: 'The long way out', milestones: [['Earth', EARTH_KM], ['Mars', 228.0e6]],
+  { ...byId['sun-jupiter'], tag: 'The long way out', milestones: [['Earth', EARTH_KM], ['Mars', 228.0e6]],
     note: 'Jupiter’s average distance from the Sun. It varies from about 740.6 to 816.4 million km.' }
 ];
 ROUTES.forEach(r => { r.T = r.km / C_KMS; r.fromName = NAME[r.from]; r.toName = NAME[r.to]; r.label = r.fromName + ' → ' + r.toName; });
@@ -182,7 +184,6 @@ export default class Experience extends React.Component {
     this.onDown = e => { this.poke(); if (this.state.panel && !e.target.closest('[data-panel],.support-card')) this.setState({ panel: false }); };
     window.addEventListener('pointerdown', this.onDown);
     this.onMove = e => { this.poke(); if (e.pointerType === 'mouse') this.ptr = { x: e.clientX / window.innerWidth * 2 - 1, y: e.clientY / window.innerHeight * 2 - 1 }; }; window.addEventListener('pointermove', this.onMove, { passive: true });
-    try { document.title = 'Light Takes Time — Interactive Speed of Light Simulator'; } catch (e) {}
     this.setState({ reduced, view: this.sim.view });
     this.resize();
     let initial = null;
@@ -865,8 +866,8 @@ export default class Experience extends React.Component {
 <main id={"about"} style={{"position": "relative", "zIndex": "1", "padding": "clamp(96px, 16vw, 200px) max(6vw, 24px) 48px", "maxWidth": "1240px", "margin": "0 auto"}}>
   <div style={{"maxWidth": "720px"}}>
     <div style={{"fontSize": "11px", "letterSpacing": "0.3em", "color": "#d9b878", "marginBottom": "16px"}}>{"ABOUT THE JOURNEY"}</div>
-    <h2 style={{"fontSize": "clamp(28px, 3.6vw, 42px)", "fontWeight": "300", "letterSpacing": "-0.03em", "lineHeight": "1.12", "margin": "0 0 20px", "color": "#f4eee2", "textWrap": "balance"}}>{"Light is fast. The solar system is large enough to make it wait."}</h2>
-    <p style={{"fontSize": "17px", "lineHeight": "1.65", "color": "var(--color-neutral-300)", "margin": "0 0 64px", "textWrap": "pretty"}}>{"Each journey above divides a representative average distance by the speed of light in a vacuum, 299,792.458 kilometres per second, and plays the result back either in real time or at a clearly labelled faster rate. One table of route data drives the animation, the progress bar and every number on screen."}</p>
+    <h2 style={{"fontSize": "clamp(28px, 3.6vw, 42px)", "fontWeight": "300", "letterSpacing": "-0.03em", "lineHeight": "1.12", "margin": "0 0 20px", "color": "#f4eee2", "textWrap": "balance"}}>{"How long does light take to travel across the solar system?"}</h2>
+    <p style={{"fontSize": "17px", "lineHeight": "1.65", "color": "var(--color-neutral-300)", "margin": "0 0 64px", "textWrap": "pretty"}}>{"Light travels at 299,792.458 kilometres per second in a vacuum. At that speed, a pulse takes 1.28 seconds to go from Earth to the Moon. Sunlight takes about 8 minutes 19 seconds to reach Earth, 12 minutes 41 seconds to reach Mars and 43 minutes 17 seconds to reach Jupiter. Try the speed of light simulator above in real time, or speed up playback by 10× or 100×."}</p>
 
     <div style={{"display": "flex", "flexDirection": "column", "gap": "48px"}}>
       <article>
@@ -891,14 +892,19 @@ export default class Experience extends React.Component {
 
   <div style={{"marginTop": "88px", "maxWidth": "860px"}}>
     <h2 style={{"fontSize": "24px", "fontWeight": "400", "letterSpacing": "-0.015em", "margin": "0 0 16px", "color": "#f3ead8"}}>{"Every route at a glance"}</h2>
+    <p style={{color:'var(--color-neutral-300)',lineHeight:1.55}}>Choose a route to see how the travel time is calculated and try it in the simulator.</p>
     <div className="route-table" tabIndex={0} role="region" aria-label="Route comparison">
       <table className={"table"} style={{"width": "100%", "tableLayout": "fixed", "fontSize": "clamp(12px, 3.2vw, 15px)", "fontVariantNumeric": "tabular-nums", "overflowWrap": "anywhere"}}>
         <thead><tr><th scope={"col"}>{"Route"}</th><th scope={"col"}>{"Average distance"}</th><th scope={"col"}>{"Light time"}</th><th scope={"col"}>{"Range"}</th></tr></thead>
         <tbody>
-          <tr><td>{"Earth → Moon"}</td><td>{"384,400 km"}</td><td>{"1.28 s"}</td><td>{"1.21 – 1.35 s"}</td></tr>
-          <tr><td>{"Sun → Earth"}</td><td>{"149,597,871 km"}</td><td>{"8 min 19 s"}</td><td>{"8 min 11 s – 8 min 27 s"}</td></tr>
-          <tr><td>{"Sun → Mars"}</td><td>{"228,000,000 km"}</td><td>{"12 min 41 s"}</td><td>{"11 min 29 s – 13 min 52 s"}</td></tr>
-          <tr><td>{"Sun → Jupiter"}</td><td>{"778,500,000 km"}</td><td>{"43 min 17 s"}</td><td>{"41 min 10 s – 45 min 23 s"}</td></tr>
+          {ROUTES.map(route => (
+            <tr key={route.id}>
+              <td><a href={'/light-travel-time/' + route.slug}>{route.label}</a></td>
+              <td>{Math.round(route.km).toLocaleString('en-US')} km</td>
+              <td>{durShort(route.T)}</td>
+              <td>{route.range}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
@@ -920,13 +926,13 @@ export default class Experience extends React.Component {
     <div>
       <h2 style={{"fontSize": "24px", "fontWeight": "400", "letterSpacing": "-0.015em", "margin": "0 0 16px", "color": "#f3ead8"}}>{"Sources and credits"}</h2>
       <ul style={{"margin": "0", "paddingLeft": "18px", "display": "flex", "flexDirection": "column", "gap": "10px", "fontSize": "14.5px", "lineHeight": "1.6", "color": "var(--color-neutral-300)"}}>
-        <li><a href={"https://physics.nist.gov/cgi-bin/cuu/Value?c"} rel={"noopener"} target={"_blank"}>{"NIST, CODATA: speed of light in vacuum"}</a></li>
+        <li><a href={"https://physics.nist.gov/cuu/Constants/Value/c.html"} rel={"noopener"} target={"_blank"}>{"NIST, CODATA: speed of light in vacuum"}</a></li>
         <li><a href={"https://www.iau.org/static/resolutions/IAU2012_English.pdf"} rel={"noopener"} target={"_blank"}>{"IAU 2012 Resolution B2: the astronomical unit"}</a></li>
         <li><a href={"https://nssdc.gsfc.nasa.gov/planetary/factsheet/"} rel={"noopener"} target={"_blank"}>{"NASA NSSDCA: Planetary Fact Sheet (Mars and Jupiter distances, perihelion and aphelion)"}</a></li>
-        <li><a href={"https://nssdc.gsfc.nasa.gov/planetary/factsheet/moonfact.html"} rel={"noopener"} target={"_blank"}>{"NASA NSSDCA: Moon Fact Sheet"}</a></li>
+        <li><a href={"https://science.nasa.gov/moon/facts/"} rel={"noopener"} target={"_blank"}>{"NASA Science · Moon facts"}</a></li>
         <li>{"Sun, Earth, Moon, Mars and Jupiter textures: "}<a href={"https://www.solarsystemscope.com/textures/"} rel={"noopener"} target={"_blank"}>{"Solar System Scope"}</a>{", licensed "}<a href={"https://creativecommons.org/licenses/by/4.0/"} rel={"noopener"} target={"_blank"}>{"CC BY 4.0"}</a>{", via "}<a href={"https://commons.wikimedia.org/wiki/Category:Solar_System_Scope"} rel={"noopener"} target={"_blank"}>{"Wikimedia Commons"}</a></li>
         <li>{"Behind the catalogued stars, a fainter layer of up to 42,000 points (fewer on phones) is generated to follow the Milky Way’s density. Those points are illustrative, not real stars. While you scroll, the sky turns slowly and faint foreground specks drift past to suggest travel; the catalogued stars keep their true relative positions."}</li>
-        <li>{"Up to 28,000 stars down to magnitude 7.6, slightly fainter than the naked-eye limit. Positions, magnitudes and colours: Hipparcos and Tycho catalogue data via "}<a href={"https://github.com/ofrohn/d3-celestial"} rel={"noopener"} target={"_blank"}>{"d3-celestial"}</a>{" (BSD 3-Clause). The Milky Way glow is an approximation placed using galactic coordinates, not a photograph."}</li>
+        <li>{"Up to 28,424 stars down to magnitude 7.6, slightly fainter than the naked-eye limit. Positions, magnitudes and colours: Hipparcos and Tycho catalogue data via "}<a href={"https://github.com/ofrohn/d3-celestial"} rel={"noopener"} target={"_blank"}>{"d3-celestial"}</a>{" (BSD 3-Clause). The Milky Way glow is an approximation placed using galactic coordinates, not a photograph."}</li>
         <li>{"3D rendering: "}<a href={"https://threejs.org"} rel={"noopener"} target={"_blank"}>{"three.js"}</a>{" (MIT licence)"}</li>
       </ul>
     </div>

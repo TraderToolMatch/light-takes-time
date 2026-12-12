@@ -1,0 +1,24 @@
+.guide { max-width:860px; padding:40px clamp(22px,6vw,72px); margin:auto; line-height:1.72; color:#cfd3e5; }
+.guide nav,.guide footer,.guide .credits { font-size:14px; }
+.guide nav > span { margin:0 12px; color:#75798c; }
+.guide a { text-underline-offset:4px; }
+.guide nav a,.guide footer a { text-decoration:none; }
+.guide header { position:relative; isolation:isolate; padding-top:clamp(74px,10vw,128px); }
+.guide .globe { position:absolute; z-index:-1; right:-8%; top:5%; width:clamp(150px,27vw,300px); aspect-ratio:1; border-radius:50%; background:radial-gradient(circle at 61% 38%,#06070c00,#06070cf2 68%),var(--planet) center/cover; opacity:.34; box-shadow:1px -2px 20px #92b8fb24; }
+.globe-moon { --planet:url(/tex/mobile/moon.webp); }
+.globe-earth { --planet:url(/tex/mobile/earth_day.webp); }
+.globe-mars { --planet:url(/tex/mobile/mars.webp); }
+.globe-jupiter { --planet:url(/tex/mobile/jupiter.webp); }
+.guide .eyebrow { color:#e6cf9f; font-size:11px; letter-spacing:.22em; text-transform:uppercase; }
+.guide h1,.guide h2 { font-weight:300; color:#f6f4ee; text-wrap:balance; }
+.guide h1 { font-size:clamp(36px,6vw,64px); letter-spacing:-.045em; line-height:1.07; margin:18px 0 24px; }
+.guide h2 { font-size:clamp(24px,4vw,32px); line-height:1.22; letter-spacing:-.02em; margin:54px 0 14px; }
+.guide p { margin:0 0 22px; text-wrap:pretty; }
+.guide header p { font-size:clamp(17px,2.4vw,20px); }
+.guide .launch { display:inline-flex; gap:14px; align-items:center; min-height:48px; color:#f2efe8; text-decoration-color:#e6cf9f88; }
+.guide .calculation { border-left:1px solid #e6cf9f80; padding:6px 0 6px clamp(14px,4vw,30px); font-variant-numeric:tabular-nums; }
+.guide .calculation strong { display:block; font-size:clamp(22px,4vw,32px); color:#e6cf9f; font-weight:400; }
+.guide .calculation span,.guide .credits { color:#b2b6ca; font-size:14px; }
+.guide .compare a,.guide footer { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; padding:15px 0; border-top:1px solid #e6cf9f26; }
+.guide .compare span { color:#cfd3e5; font-variant-numeric:tabular-nums; }
+.guide footer { margin-top:42px; }
