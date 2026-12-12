@@ -925,7 +925,9 @@ export default class Experience extends React.Component {
               <td><a href={'/light-travel-time/' + route.slug}>{route.label}</a></td>
               <td>{Math.round(route.km).toLocaleString('en-US')} km</td>
               <td>{durShort(route.T)}</td>
-              <td>{route.range}</td>
+              <td>{route.range.split(' – ').map((limit, index) => (
+                <span key={index}>{index === 0 ? limit + ' – ' : limit}</span>
+              ))}</td>
             </tr>
           ))}
         </tbody>
