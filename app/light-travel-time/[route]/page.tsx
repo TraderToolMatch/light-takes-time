@@ -63,7 +63,8 @@ export default async function Guide(props: Props) {
       {guides.filter(other => g.id !== other.id).map(other =>
         <a key={other.id} href={other.path}>{other.label}<span>{other.time} &nbsp; ↗</span></a>)}
     </nav>
-    <footer><a href="/">Back to the simulator</a><a href="https://buymeacoffee.com/lighttakestime" target="_blank" rel="noopener noreferrer">Buy me a coffee ↗</a></footer>
+    <footer><a href="/">Back to the simulator</a><div className="privacy-links"><button type="button" data-cookie-settings="">Cookie settings</button><a href="/privacy">Privacy &amp; cookies</a></div>
+  <a href="https://buymeacoffee.com/lighttakestime" target="_blank" rel="noopener noreferrer">Buy me a coffee ↗</a></footer>
     <SupportPrompt />
   </div>;
 }

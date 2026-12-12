@@ -106,11 +106,24 @@ for (const [width, height] of [[320,568],[390,844],[844,390],[768,1024],[1440,90
     assert.equal(resizeCount, sizes, 'toolbar changes must not clear the canvas');
     engine.setScroll(0.5, true);
     engine.frame(700, {p:0.5});
-    assert.ok(visible, 'articles also show Earth during an active journey');
+    assert.ok(!visible, 'scrolling must keep the active Jupiter route');
+    const onRoute = position;
+    engine.setScroll(1, true);
+    engine.frame(708, {p:0.5});
+    assert.ok(!visible && Math.abs(position[0] - onRoute[0]) < 0.1, 'keep the same camera past the footer');
     engine.setScroll(0, false);
     engine.frame(716, {p:0.5});
     assert.ok(!visible, 'return to the selected Sun to Jupiter route');
 
+    for (const view of ['cine', 'overview']) {
+      engine.setView(view);
+      engine.cut();
+      engine.frame(720, {p:0.5});
+      engine.setScroll(0.9, true);
+      engine.frame(724, {p:0.51});
+      assert.ok(!visible, view + ' should stay on the selected route');
+      engine.setScroll(0, false);
+    }
     engine.setMode('hero');
     engine.cut();
     engine.frame(732, {p:0});

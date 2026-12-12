@@ -56,7 +56,20 @@ npm start
   restarts the timer.
 - “Keep exploring”, the close button, or Escape dismisses it. It does not pause
   the journey or steal keyboard focus. Donations open in a separate tab.
-- Only a sessionStorage flag is used. No analytics or ad scripts were added.
+- The support card uses a session flag. Analytics is optional and disabled until acceptance.
+
+## Analytics
+
+The site's GA4 stream uses its Google-supplied Tag Manager container on the canonical domain.
+Manage consent through Cookie settings in the footer. The tag is absent on /privacy.
+The allowlist in lib/analytics.mjs limits event names and values. No pre-consent interactions are replayed.
+
+Use journey_started → journey_progress (25, 50, 75) → arrival_reached for the simulator funnel.
+Filter arrival_method to natural to exclude skips and scrubbing. Progress tracks simulation time,
+including accelerated playback. Compare journey_route, playback_speed and view_mode.
+Use support_shown and support_clicked with support_placement = prompt to measure the prompt.
+A click alone cannot confirm a donation. Check guide_launch, guide_opened and scroll_depth for reading behavior.
+Only consenting visitors are represented. Do not initialize a second Google tag or enable automatic enhanced measurement without reviewing the policy.
 
 Edit `components/SupportPrompt.tsx` for wording and `lib/support-timer.mjs` for timing.
 

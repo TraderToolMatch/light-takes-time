@@ -253,13 +253,11 @@ export default class Experience extends React.Component {
     }
   }
   route() { return routeById(this.sim.routeId); }
-  emit(name, detail) {
-    const evt = Object.assign({ name, route: this.sim.routeId, at: new Date().toISOString() }, detail || {});
-    try {
-      window.lightTakesTime = window.lightTakesTime || { events: [] }; window.lightTakesTime.events.push(evt); if (window.lightTakesTime.events.length > 100) window.lightTakesTime.events.shift();
-      window.dispatchEvent(new CustomEvent('lighttakestime:event', { detail: evt }));
-      if (typeof window.lttTrack === 'function') window.lttTrack(evt);
-    } catch (e) {}
+  emit(name, detail = {}) {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent('lighttakestime:event', {
+      detail: { name, route: this.sim.routeId, view: this.sim.view, speed: this.sim.speed, ...detail }
+    }));
   }
   flashCaption() { clearTimeout(this.capTimer); this.setState({ caption: true }); this.capTimer = this.later(() => this.setState({ caption: false }), 8000); }
   poke() { this.lastActive = performance.now(); if (this.state.idle) this.setState({ idle: false }); }
@@ -269,6 +267,7 @@ export default class Experience extends React.Component {
   // ——— entry ———
   begin() {
     if (this.sim.mode !== 'hero') return;
+    this.emit('journey_begin');
     this.sim.mode = 'intro'; this.introT0 = performance.now(); this.introSwitched = false;
     this.eng && this.eng.preload(['sun']);
     this.setState({ mode: 'intro', heroOut: true, dotGone: true });
@@ -287,7 +286,7 @@ export default class Experience extends React.Component {
     a.onfinish = () => { ph.style.opacity = '0'; };
   }
   toJourneyWorld(cut) {
-    const s = this.sim; s.routeId = 'sun-earth'; s.elapsed = 0; s.prevE = 0; s.arrived = false; s.method = null;
+    const s = this.sim; s.routeId = 'sun-earth'; s.elapsed = 0; s.prevE = 0; s.started = false; s.sought = false; s.arrived = false; s.method = null;
     this.moments = buildMoments(this.route()).concat(minuteFacts(this.route())).sort((a, b) => a.at - b.at); this.nq = [];
     if (this.eng) { this.eng.setIntro(0); this.eng.setMode('journey'); this.eng.setRoute(this.route()); this.eng.setView(s.view); if (cut) this.eng.cut(); else this.eng.establish(); }
   }
@@ -299,7 +298,7 @@ export default class Experience extends React.Component {
   }
   goHome() {
     const se = document.scrollingElement || document.documentElement, y = Math.max(window.scrollY || 0, se.scrollTop || 0), reduced = this.state.reduced;
-    this.emit('home_clicked', { from: this.sim.mode, scrollY: Math.round(y) });
+    this.emit('home_clicked');
     const reset = () => {
       const s = this.sim;
       Object.assign(s, { mode: 'hero', routeId: 'sun-earth', elapsed: 0, prevE: 0, playing: false, pendingAt: 0, arrived: false, method: null });
@@ -338,13 +337,15 @@ export default class Experience extends React.Component {
     const s = this.sim; now = now || performance.now();
     if (s.arrived) { this.restart(); return; }
     s.pendingAt = 0; s.playing = true; s.anchorE = s.elapsed; s.anchorW = now;
-    if (s.elapsed === 0) { s.speedsUsed = new Set([s.speed]); this.emit('journey_started', { speed: s.speed }); }
+    if (!s.started) { s.started = true; s.milestone = 0; s.speedsUsed = new Set([s.speed]); this.emit('journey_started', { speed: s.speed }); }
     this.sync(true);
   }
   pause() { const s = this.sim; s.elapsed = this.getElapsed(performance.now()); s.playing = false; s.pendingAt = 0; this.sync(true); }
-  togglePlay() { const s = this.sim; if (s.mode !== 'journey') return; if (s.playing || s.pendingAt) this.pause(); else this.play(); }
+  togglePlay() { const s = this.sim; if (s.mode !== 'journey') return; if (s.playing || s.pendingAt) { this.emit('journey_paused'); this.pause(); }
+    else { if (s.started && !s.arrived) this.emit('journey_resumed'); this.play(); } }
   seek(e, method) {
     const s = this.sim, r = this.route(), now = performance.now();
+    s.sought = true;
     s.elapsed = clamp(e, 0, r.T); s.prevE = s.elapsed; this.nq = [];
     if (s.playing) { s.anchorE = s.elapsed; s.anchorW = now; }
     if (s.elapsed >= r.T) { if (!s.arrived) this.arrive(method); s.playing = false; }
@@ -354,18 +355,19 @@ export default class Experience extends React.Component {
   arrive(method) {
     const s = this.sim; s.arrived = true; s.method = method; s.playing = false; s.pendingAt = 0; s.arriveAt = performance.now();
     clearTimeout(this.narrTimer);
-    this.emit('arrival_reached', { method, speedsUsed: Array.from(s.speedsUsed) });
+    this.emit('arrival_reached', { method: s.sought && method === 'natural' ? 'scrub' : method });
     if (method === 'natural') this.chime();
     this.setState({ narrOn: false, idle: false, live: 'Arrived at ' + this.route().toName + '. ' + ARRIVAL[s.routeId] });
   }
   restart() {
-    this.dip(() => { const s = this.sim; s.elapsed = 0; s.prevE = 0; s.arrived = false; s.method = null; s.playing = false; this.eng && this.eng.cut(); s.pendingAt = performance.now() + (this.state.reduced ? 200 : 650); this.nq = []; this.setState({ narrOn: false, live: '' }); this.sync(true); });
+    this.emit('journey_restarted');
+    this.dip(() => { const s = this.sim; s.elapsed = 0; s.prevE = 0; s.started = false; s.sought = false; s.arrived = false; s.method = null; s.playing = false; this.eng && this.eng.cut(); s.pendingAt = performance.now() + (this.state.reduced ? 200 : 650); this.nq = []; this.setState({ narrOn: false, live: '' }); this.sync(true); });
   }
   selectRoute(id) {
     const prev = this.sim.routeId;
     this.setState({ panel: false });
     this.dip(() => {
-      const s = this.sim; s.routeId = id; s.elapsed = 0; s.prevE = 0; s.playing = false; s.arrived = false; s.method = null;
+      const s = this.sim; s.routeId = id; s.elapsed = 0; s.prevE = 0; s.started = false; s.sought = false; s.playing = false; s.arrived = false; s.method = null;
       this.moments = buildMoments(this.route()).concat(minuteFacts(this.route())).sort((a, b) => a.at - b.at); this.nq = [];
       if (this.eng) { this.eng.setRoute(this.route()); this.eng.cut(); }
       s.pendingAt = performance.now() + (this.state.reduced ? 300 : 900);
@@ -381,7 +383,7 @@ export default class Experience extends React.Component {
   }
   setView(v) {
     if (this.sim.view === v) return;
-    this.dip(() => { this.sim.view = v; if (this.eng) { this.eng.setView(v); this.eng.cut(); } this.sync(true); }, 240, 480);
+    this.dip(() => { this.sim.view = v; this.emit('view_changed'); if (this.eng) { this.eng.setView(v); this.eng.cut(); } this.sync(true); }, 240, 480);
   }
   pumpNarr(now) {
     if (!this.nq || !this.nq.length || this.props.narration === false || this.sim.arrived) return;
@@ -400,6 +402,12 @@ export default class Experience extends React.Component {
     if (!s.playing) return;
     const r = this.route(), e = this.getElapsed(now), prev = s.prevE;
     s.elapsed = e;
+    if (s.started && !s.sought) {
+      while (s.milestone < 75 && e >= r.T * (s.milestone + 25) / 100) {
+        s.milestone += 25;
+        this.emit('journey_progress', { percent: s.milestone });
+      }
+    }
     if (this.moments) { for (const m of this.moments) if (m.at > prev && m.at <= e) { this.nq = this.nq || []; this.nq.push(m); } if (this.nq && this.nq.length > 3) this.nq.splice(0, this.nq.length - 3); }
     s.prevE = e;
     if (e >= r.T) { s.elapsed = r.T; this.arrive('natural'); this.sync(true); }
@@ -416,7 +424,7 @@ export default class Experience extends React.Component {
     this.raf = requestAnimationFrame(this.frame);
     const y = clamp(window.scrollY || 0, 0, this.travelRange || 1);
     const reading = y >= this.stageHeight && now - (this.railAt || 0) > 1600 && y === this.lastY;
-    const interval = reading ? 100 : this.state.reduced ? (this.sim.playing ? 33 : 100) : 1000 / 60;
+    const interval = reading && !this.sim.playing ? 100 : reading && !this.state.reduced ? 1000 / 30 : this.state.reduced ? (this.sim.playing ? 33 : 100) : 1000 / 60;
     if (this.lastRendered && now - this.lastRendered < interval - 1) return;
     this.lastRendered = now;
     this.step(now);
@@ -444,12 +452,10 @@ export default class Experience extends React.Component {
     const progress = y / (this.travelRange || 1);
     const changed = this.lastY !== y;
     if (changed) { this.lastY = y; this.railAt = now; }
-    // Fade through darkness when leaving an active simulation. Its clock
-    // continues while the article uses the same flight path as the homepage.
-    const active = this.sim.mode !== 'hero';
-    const transition = active ? clamp(1 - Math.abs(k - 0.72) / 0.27, 0, 1) : 0;
-    const shade = this.state.reduced ? 0.77 : (this.state.narrow ? 0.67 : 0.54) - 0.29 * clamp((progress - 0.60) / 0.20, 0, 1);
-    if (this.dimRef.current) this.dimRef.current.style.opacity = String(Math.max(transition, clamp(k / 0.76, 0, 1) * shade));
+    // Reading only changes contrast. The route and playback own the camera.
+    const shade = this.state.reduced ? 0.77 : this.sim.mode !== 'hero' ? 0.52
+      : (this.state.narrow ? 0.67 : 0.54) - 0.29 * clamp((progress - 0.60) / 0.20, 0, 1);
+    if (this.dimRef.current) this.dimRef.current.style.opacity = String(clamp(k / 0.76, 0, 1) * shade);
     if (this.eng) this.eng.setScroll(progress, k >= 0.72);
     const nav = this.navRef.current;
     if (nav) {
@@ -587,7 +593,7 @@ export default class Experience extends React.Component {
       ctrlOpacity: !st.uiIn ? 0 : st.idle ? 0.28 : 1,
       ctrlFocusIn: () => this.setState({ ctrlFocus: true, idle: false }), ctrlFocusOut: () => this.setState({ ctrlFocus: false }),
       panel: st.panel, panelAria: st.panel ? 'true' : 'false',
-      togglePanel: () => this.setState({ panel: !st.panel, idle: false }), closePanel: () => this.setState({ panel: false }),
+      togglePanel: () => { if (!st.panel) this.emit('details_opened'); this.setState({ panel: !st.panel, idle: false }); }, closePanel: () => this.setState({ panel: false }),
       routeItems: ROUTES.map(o => ({ label: o.label, tag: o.tag, time: durShort(o.T), checked: o.id === r.id ? 'true' : 'false', color: o.id === r.id ? IVORY : '#c9ccd8', dot: o.id === r.id ? GOLD : 'rgba(239,231,214,0.18)', onSelect: pick(o.id) })),
       routeNote: r.note,
       scaleNote: r.trueScale ? 'Earth, the Moon and the distance between them are modelled to scale; perspective makes the nearer body look larger. Only the pulse is enlarged.' : 'Cinematic view: illustrative. Distance behind and ahead of the pulse is compressed and the bodies are enlarged so they stay visible. Overview: distance along the route is uniform; body sizes are still enlarged.',
@@ -607,7 +613,7 @@ export default class Experience extends React.Component {
       progressText: elapsedText + ' of ' + durLong(T) + ', ' + km(kmDone) + ' travelled',
       onTrackDown: ev => { const el = ev.currentTarget; try { el.setPointerCapture(ev.pointerId); } catch (x) {} this.scrubbing = true; this.wasPlaying = this.sim.playing || !!this.sim.pendingAt; if (this.wasPlaying) this.pause(); this.scrubTo(ev.clientX); },
       onTrackMove: ev => { if (this.scrubbing) this.scrubTo(ev.clientX); },
-      onTrackUp: () => { if (!this.scrubbing) return; this.scrubbing = false; if (this.wasPlaying && !this.sim.arrived) this.play(); },
+      onTrackUp: () => { if (!this.scrubbing) return; this.scrubbing = false; this.emit('timeline_scrubbed'); if (this.wasPlaying && !this.sim.arrived) this.play(); },
       onTrackKey: ev => {
         const k = ev.key, cur = this.sim.elapsed, f = ev.shiftKey ? 0.1 : 0.01; let v = null;
         if (k === 'ArrowRight' || k === 'ArrowUp') v = cur + T * f; else if (k === 'ArrowLeft' || k === 'ArrowDown') v = cur - T * f;
@@ -618,9 +624,9 @@ export default class Experience extends React.Component {
       soundAria: st.sound ? 'Ambient sound is on. Turn it off' : 'Ambient sound is off. Turn it on',
       bar1: st.sound ? (st.wave ? '7px' : '5px') : '1.5px', bar2: st.sound ? (st.wave ? '12px' : '14px') : '1.5px', bar3: st.sound ? (st.wave ? '16px' : '9px') : '1.5px', bar4: st.sound ? (st.wave ? '9px' : '13px') : '1.5px', bar5: st.sound ? (st.wave ? '5px' : '7px') : '1.5px',
       soundPressed: st.sound ? 'true' : 'false', soundLabel: st.sound ? 'Ambient sound: on' : 'Ambient sound: off',
-      toggleSound: () => { if (st.sound) { this.setState({ sound: false }); this.stopSound(); } else if (this.startSound()) this.setState({ sound: true }); else this.showToast('Sound is not supported in this browser.'); },
+      toggleSound: () => { if (st.sound) { this.emit('sound_off'); this.setState({ sound: false }); this.stopSound(); } else if (this.startSound()) { this.emit('sound_on'); this.setState({ sound: true }); } else this.showToast('Sound is not supported in this browser.'); },
       share: async () => {
-        const url = this.shareUrl(); this.emit('share', { url });
+        const url = this.shareUrl(); this.emit('share_clicked');
         try {
           if (navigator.share && st.narrow) { await navigator.share({ title: 'Light Takes Time', text: 'Watch light travel ' + r.label + '.', url }); return; }
           await navigator.clipboard.writeText(url); this.showToast('Link to ' + r.label + ' copied.');
@@ -628,7 +634,7 @@ export default class Experience extends React.Component {
       },
       hasToast: !!st.toast, toast: st.toast,
       liveText: st.live,
-      onCredit: () => this.emit('portfolio_credit_clicked', { href: 'https://evanchristidis.com' })
+      onCredit: () => this.emit('portfolio_credit_clicked')
     };
   }
 
@@ -643,7 +649,7 @@ export default class Experience extends React.Component {
   </div>
 
 <section ref={sectionRef} className="journey" aria-label={"Light Takes Time interactive journey"} style={{"position": "relative", "height": "100svh", "minHeight": "520px", "overflow": "hidden", "background": "transparent", "touchAction": "manipulation"}}>
-  {noGL && <>
+  {noGL && !isJourney && <>
     <div aria-hidden={"true"} style={{"position": "absolute", "inset": "0", "overflow": "hidden"}}>
       <div style={{"position": "absolute", "right": "-22vmax", "bottom": "-58vmax", "width": "110vmax", "height": "110vmax", "borderRadius": "50%", "background": "radial-gradient(circle at 28% 26%, rgba(6,7,12,0) 34%, rgba(6,7,12,0.97) 64%), var(--earth-map) 40% 30% / cover", "boxShadow": "-6px -10px 60px rgba(110,160,255,0.22)"}}></div>
       <div style={{"position": "absolute", "left": "-10vmax", "top": "-12vmax", "width": "50vmax", "height": "50vmax", "borderRadius": "50%", "background": "radial-gradient(circle, rgba(255,206,150,0.16), rgba(255,180,110,0) 65%)"}}></div>
@@ -703,7 +709,7 @@ export default class Experience extends React.Component {
 
   {isJourney && <>
     {noGL && <>
-      <div aria-hidden={"true"} style={{"position": "absolute", "zIndex": "2", "left": "max(24px, 8vw)", "right": "max(24px, 8vw)", "top": "46%", "height": "1px", "background": "linear-gradient(to right, rgba(239,231,214,0), rgba(239,231,214,0.2) 8%, rgba(239,231,214,0.2) 92%, rgba(239,231,214,0))"}}>
+      <div aria-hidden={"true"} style={{"position": "fixed", "opacity": 0.72, "pointerEvents": "none", "zIndex": "0", "left": "max(24px, 8vw)", "right": "max(24px, 8vw)", "top": "46%", "height": "1px", "background": "linear-gradient(to right, rgba(239,231,214,0), rgba(239,231,214,0.2) 8%, rgba(239,231,214,0.2) 92%, rgba(239,231,214,0))"}}>
         <div style={{"position": "absolute", "left": "0", "top": "-1px", "height": "3px", "width": pctCss, "background": "linear-gradient(to right, rgba(255,210,150,0), rgba(255,226,180,0.8))"}}></div>
         <div style={{"position": "absolute", "top": "-5px", "left": pctCss, "width": "10px", "height": "10px", "marginLeft": "-5px", "borderRadius": "50%", "background": "#fff2dc", "boxShadow": "0 0 16px 5px rgba(255,200,130,0.4)"}}></div>
         <span style={{"position": "absolute", "left": "0", "top": "18px", "fontSize": "12px", "letterSpacing": "0.16em", "color": "#efe7d6"}}>{originUpper}</span>
@@ -956,7 +962,7 @@ export default class Experience extends React.Component {
         <li><a href={"https://nssdc.gsfc.nasa.gov/planetary/factsheet/"} rel={"noopener"} target={"_blank"}>{"NASA NSSDCA: Planetary Fact Sheet (Mars and Jupiter distances, perihelion and aphelion)"}</a></li>
         <li><a href={"https://science.nasa.gov/moon/facts/"} rel={"noopener"} target={"_blank"}>{"NASA Science · Moon facts"}</a></li>
         <li>{"Sun, Earth, Moon, Mars and Jupiter textures: "}<a href={"https://www.solarsystemscope.com/textures/"} rel={"noopener"} target={"_blank"}>{"Solar System Scope"}</a>{", licensed "}<a href={"https://creativecommons.org/licenses/by/4.0/"} rel={"noopener"} target={"_blank"}>{"CC BY 4.0"}</a>{", via "}<a href={"https://commons.wikimedia.org/wiki/Category:Solar_System_Scope"} rel={"noopener"} target={"_blank"}>{"Wikimedia Commons"}</a></li>
-        <li>{"Behind the catalogued stars, a fainter layer of up to 42,000 points (fewer on phones) is generated to follow the Milky Way’s density. Those points are illustrative, not real stars. The catalogued stars keep their relative positions. As you scroll, Earth turns and the view sweeps across the Milky Way. This motion is illustrative."}</li>
+        <li>{"Behind the catalogued stars, a fainter layer of up to 42,000 points (fewer on phones) is generated to follow the Milky Way’s density. Those points are illustrative, not real stars. The catalogued stars keep their relative positions. Before you start a journey, scrolling turns Earth and moves the view across the Milky Way. This motion is illustrative."}</li>
         <li>{"Up to 28,424 stars down to magnitude 7.6, slightly fainter than the naked-eye limit. Positions, magnitudes and colours: Hipparcos and Tycho catalogue data via "}<a href={"https://github.com/ofrohn/d3-celestial"} rel={"noopener"} target={"_blank"}>{"d3-celestial"}</a>{" (BSD 3-Clause). The Milky Way glow is an approximation placed using galactic coordinates, not a photograph."}</li>
         <li>{"3D rendering: "}<a href={"https://threejs.org"} rel={"noopener"} target={"_blank"}>{"three.js"}</a>{" (MIT licence)"}</li>
       </ul>
@@ -966,7 +972,8 @@ export default class Experience extends React.Component {
 
 <footer style={{"position": "relative", "zIndex": "1", "padding": "56px max(6vw, 20px) max(40px, env(safe-area-inset-bottom))", "maxWidth": "1240px", "margin": "0 auto", "display": "flex", "flexWrap": "wrap", "gap": "12px 32px", "justifyContent": "space-between", "alignItems": "center", "fontSize": "13px", "color": "var(--color-neutral-500)"}}>
   <a className={"support-footer"} href={"https://buymeacoffee.com/lighttakestime"} target={"_blank"} rel={"noopener noreferrer"}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true"><path d="M4 8h13v6a6.5 6.5 0 0 1-13 0V8Zm13 1h2a3 3 0 1 1-2 5M3 22h16M8 2v3M13 1v4" /></svg>{" Buy me a coffee "}<span aria-hidden={"true"}>{"↗"}</span></a>
-  <a href={"https://evanchristidis.com"} rel={"noopener"} onClick={onCredit} aria-label={"Website by Evan Christidis, visit evanchristidis.com"} style={{"display": "flex", "alignItems": "center", "gap": "14px", "minHeight": "44px", "textDecoration": "none", "color": "rgba(214,214,220,0.72)", "transition": "color 0.4s ease"}} className="ltt-hover-16">
+<div className="privacy-links"><button type="button" data-cookie-settings="">Cookie settings</button><a href="/privacy">Privacy &amp; cookies</a></div>
+    <a href={"https://evanchristidis.com"} rel={"noopener"} onClick={onCredit} aria-label={"Website by Evan Christidis, visit evanchristidis.com"} style={{"display": "flex", "alignItems": "center", "gap": "14px", "minHeight": "44px", "textDecoration": "none", "color": "rgba(214,214,220,0.72)", "transition": "color 0.4s ease"}} className="ltt-hover-16">
     <span style={{"fontFamily": "'Instrument Serif', Georgia, serif", "fontStyle": "italic", "fontSize": "19px", "letterSpacing": "0.005em", "lineHeight": "1"}}>{"Website by Evan."}</span>
     <img src={"/assets/evan-mark.png"} alt="" width={"26"} height={"26"} style={{"flex": "none", "display": "block", "width": "26px", "height": "26px"}} />
   </a>

@@ -92,7 +92,20 @@ test('every desktop/mobile arrival and details view renders, including fallback'
       assert.match(html, /Journey details/);
       assert.match(html, /ARRIVED/);
       assert.match(html, /Simplified view/);
-      assert.match(html, /var\(--earth-map\)/);
+      assert.doesNotMatch(html, /var\(--earth-map\)/);
     }
   }
+});
+
+test('progress fires once per milestone, scrubbing cannot manufacture watched completions', () => {
+  const e=experience(), events=[];
+  e.emit=(name,detail)=>events.push({name,detail});
+  e.play(1000);
+  e.step(1000+e.route().T*510);
+  e.step(1000+e.route().T*520);
+  assert.deepEqual(events.filter(x=>x.name==='journey_progress').map(x=>x.detail.percent),[25,50]);
+  e.seek(e.route().T * .96, 'scrub');
+  e.step(performance.now()+60000);
+  assert.equal(events.at(-1).detail.method,'scrub');
+  assert.equal(events.filter(x=>x.name==='journey_progress').length,2);
 });
