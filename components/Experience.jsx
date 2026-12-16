@@ -330,6 +330,9 @@ export default class Experience extends React.Component {
   // ——— entry ———
   begin(view = this.state.reduced ? 'overview' : 'cine') {
     if (this.sim.mode !== 'hero') return;
+    // The launcher is still reachable partway down the page. Return to the
+    // top so the controls are active when the introductory transition ends.
+    this.sectionRef.current?.scrollIntoView({block:'start', behavior:'instant'});
     this.sim.view = view;
     this.setState({ view });
     this.emit('journey_begin');

@@ -306,7 +306,7 @@ body:has(.journey .ship-arrival) .analytics-choice p { margin:5px 0 10px; line-h
   .ship-arrival { transform:translateY(-50%) !important; }
   .ship-arrival::before {
     content:""; position:absolute; inset:-30px -20px; z-index:-1; pointer-events:none;
-    background:radial-gradient(ellipse at 42% 42%,#06070ce0,transparent 71%);
+    background:radial-gradient(ellipse closest-side at 50% 50%,#06070ce0,transparent 100%);
   }
 }
 @media (max-height:650px) {

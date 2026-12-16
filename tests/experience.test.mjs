@@ -241,3 +241,13 @@ test('changing clock or leaving first person reanchors live playback without a j
   e.setView('cine'); e.dipA.fn();
   assert.ok(Math.abs(e.getElapsed(now+1000)-before-1.9999)<1e-8);
 });
+
+test('starting from a scrolled homepage brings the playback controls back into view', () => {
+  const e=experience();
+  e.sim.mode='hero';
+  let aligned;
+  e.sectionRef.current={scrollIntoView:options=>{aligned=options;}};
+  e.begin();
+  assert.deepEqual(aligned,{block:'start',behavior:'instant'});
+  assert.equal(e.sim.mode,'intro');
+});
