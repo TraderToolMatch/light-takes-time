@@ -10,7 +10,7 @@ assert.ok(robots.includes('Sitemap: ' + root.href + 'sitemap.xml'));
 const urls = [...read(pages+'sitemap.xml.body').matchAll(/<loc>(.*?)<\/loc>/g)].map(m=>m[1]);
 const titles = new Set(), descriptions = new Set();
 const home = read(pages+'index.html');
-assert.equal(urls.length, routes.length+1);
+assert.equal(urls.length, routes.length+2);
 for (const r of [null, ...routes]) {
   const path = r ? 'light-travel-time/' + r.slug : '';
   const html = r ? read(pages+path+'.html') : home;
@@ -36,6 +36,16 @@ for (const r of [null, ...routes]) {
     assert.ok(html.includes(r.km.toLocaleString('en-US')));
   }
 }
+const lab = read(pages+'time-dilation.html');
+const labUrl = new URL('time-dilation',root).href;
+assert.ok(urls.includes(labUrl));
+assert.ok(home.includes('href="/time-dilation"'));
+assert.ok(lab.includes('rel="canonical" href="' + labUrl + '"'));
+assert.ok(lab.includes('name="robots" content="index, follow'));
+assert.ok(lab.includes('id="td-velocity"'));
+assert.ok(lab.includes('What would a photon see?'));
+titles.add(lab.match(/<title>(.+?)<\/title>/)[1]);
+descriptions.add(lab.match(/name="description" content="([^"]+)"/)[1]);
 assert.equal(titles.size,urls.length);
 assert.equal(descriptions.size,urls.length);
-console.log('Verified five canonical pages, titles, descriptions, internal links, JSON-LD, robots.txt and sitemap.xml.');
+console.log('Verified six canonical pages, titles, descriptions, internal links, JSON-LD, robots.txt and sitemap.xml.');

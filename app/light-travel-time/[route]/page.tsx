@@ -62,6 +62,7 @@ export default async function Guide(props: Props) {
       <h2>Compare light travel times</h2>
       {guides.filter(other => g.id !== other.id).map(other =>
         <a key={other.id} href={other.path}>{other.label}<span>{other.time} &nbsp; ↗</span></a>)}
+      <a href="/time-dilation">Time dilation<span>Compare clocks ↗</span></a>
     </nav>
     <footer><a href="/">Back to the simulator</a><div className="privacy-links"><button type="button" data-cookie-settings="">Cookie settings</button><a href="/privacy">Privacy &amp; cookies</a></div>
   <a href="https://buymeacoffee.com/lighttakestime" target="_blank" rel="noopener noreferrer">Buy me a coffee ↗</a></footer>

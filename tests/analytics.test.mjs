@@ -89,3 +89,16 @@ test('coffee links count one click per activation with placement and consent',()
     ['support_shown','prompt'],['support_clicked','prompt'],['support_clicked','guide'],['support_clicked','footer']
   ]);
 });
+
+test('the time dilation controls only send approved events after consent',()=>{
+  const f=fixture('/time-dilation');
+  f.emit({name:'relativity_play'});
+  assert.equal(f.win.dataLayer,undefined);
+  f.start();
+  f.emit({name:'relativity_speed_changed',beta:.9});
+  assert.deepEqual([...f.win.dataLayer.at(-1)],['event','relativity_speed_changed',{send_to:measurement}]);
+  f.stop();
+  const length=f.win.dataLayer.length;
+  f.emit({name:'relativity_play'});
+  assert.equal(f.win.dataLayer.length,length);
+});

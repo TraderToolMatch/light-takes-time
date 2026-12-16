@@ -17,7 +17,7 @@ educational content are preserved as React components and a bundled Three.js sce
 No database, API keys, payment integration, or required environment variables.
 Both donation links go directly to https://buymeacoffee.com/lighttakestime.
 Production uses https://lighttakestime.com/ for canonical links, social previews
-and the five-page sitemap. The www hostname redirects at Vercel. The original
+and the six-page sitemap. The www hostname redirects at Vercel. The original
 public Vercel alias redirects in next.config.mjs. Update both redirects when
 changing the production hostname, along with the site URL in lib/site-url.ts.
 
@@ -110,3 +110,12 @@ simplified view. See `VALIDATION.md` for the checks completed and their limits.
 
 The scientific methodology and source credits remain on the page. See
 `THIRD-PARTY-NOTICES.md` for asset attribution.
+
+## Time dilation
+
+The standalone /time-dilation experiment compares a 10-year Earth-frame interval
+with ship proper time at a constant speed. Changing speed selects a new trip.
+The angular map uses special-relativistic aberration for distant, fixed sources.
+Positions use the star catalogue when available. Colours, brightness and the
+diffuse galaxy are illustrative. No photon rest frame is assumed.
+The first speed adjustment and each new replay use the existing consent gate.

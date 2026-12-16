@@ -1,10 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { createAnalytics, readChoice, remember } from '../lib/analytics.mjs';
 
 type Choice = 'allow' | 'decline' | null;
 export default function AnalyticsChoice() {
   const [choice, setChoice] = useState<Choice>(null);
+  const [inline, setInline] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   const analytics = useRef<ReturnType<typeof createAnalytics> | null>(null);
   const panel = useRef<HTMLElement>(null);
@@ -15,6 +17,7 @@ export default function AnalyticsChoice() {
     const client = analytics.current ??= createAnalytics(window,document);
     function sync() {
       const current = readChoice(document);
+      setInline(current ? null : document.getElementById('analytics-slot'));
       setChoice(current);
       if (current === 'allow') client.start();
       else client.stop();
@@ -24,6 +27,7 @@ export default function AnalyticsChoice() {
       if (!(e.target instanceof Element)) return;
       const button = e.target.closest<HTMLElement>('[data-cookie-settings]');
       if (!button) return;
+      setInline(null);
       opener.current = button;
       setOpen(true);
       requestAnimationFrame(() => panel.current?.focus({preventScroll:true}));
@@ -54,9 +58,7 @@ export default function AnalyticsChoice() {
     opener.current = null;
   }
 
-  return <>
-    <span className="sr-only" role="status">{choice && !open ? 'Analytics ' + (choice === 'allow' ? 'enabled' : 'disabled') : ''}</span>
-    {open && <aside className="analytics-choice" role="dialog" aria-modal="false" aria-labelledby="analytics-title" aria-describedby="analytics-copy" ref={panel} tabIndex={-1}
+  const prompt = <aside className="analytics-choice" role="dialog" aria-modal="false" aria-labelledby="analytics-title" aria-describedby="analytics-copy" ref={panel} tabIndex={-1}
       onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); if (choice) setOpen(false); else choose('decline'); } }}>
       <h2 id="analytics-title">{choice ? 'Analytics cookies are ' + (choice === 'allow' ? 'on' : 'off') : 'Help improve the journey?'}</h2>
       <p id="analytics-copy">May I use Google Analytics cookies to see which journeys people try and where they stop? Your choice won’t affect the experience. <a href="/privacy" target="_blank" rel="noopener">Privacy &amp; cookies</a></p>
@@ -64,6 +66,9 @@ export default function AnalyticsChoice() {
         <button type="button" onClick={() => choose('decline')}>{choice === 'allow' ? 'Turn off' : 'Decline'}</button>
         <button type="button" onClick={() => choose('allow')}>{choice === 'allow' ? 'Keep on' : 'Accept'}</button>
       </div>
-    </aside>}
+    </aside>;
+  return <>
+    <span className="sr-only" role="status">{choice && !open ? 'Analytics ' + (choice === 'allow' ? 'enabled' : 'disabled') : ''}</span>
+    {open && (inline ? createPortal(prompt, inline) : prompt)}
   </>;
 }

@@ -211,3 +211,17 @@ body:has(.journey [role=slider]) .analytics-choice { bottom:max(155px,calc(137px
   body:has(.journey [role=slider]) .analytics-choice { bottom:112px; max-height:calc(100svh - 126px); }
 }
 body:has(.support-card) .analytics-choice { top:max(12px,env(safe-area-inset-top)); bottom:auto; max-height:40svh; }
+
+.journey nav .relativity-nav {
+  pointer-events:auto; position:relative; display:inline-flex; align-items:center;
+  gap:7px; margin:-8px clamp(16px,3vw,46px) -8px auto; white-space:nowrap; min-height:44px;
+  color:#f1dcb7; font-size:13px; letter-spacing:.03em; text-decoration:none; text-shadow:0 1px 5px #030306;
+}
+.relativity-nav:hover { text-decoration:underline; text-underline-offset:5px; }
+@media (max-width:540px) {
+  .journey nav .relativity-nav { font-size:12px; margin-right:12px; gap:4px; }
+  .journey nav button:first-of-type { gap:8px !important; font-size:10px !important; letter-spacing:.16em !important; }
+}
+@media (max-width:365px) {
+  .journey nav button:first-of-type span { display:none; }
+}
