@@ -166,3 +166,18 @@ test('audio recovers after interruption, a frozen clock, and a fresh manual togg
   e.stopSound(); t.mock.timers.tick(500); e.restoreAudio();
   assert.equal(e.ac,null);assert.equal(created,4);
 });
+
+test('switching cameras preserves a paused journey and shares the selected route and ride', () => {
+  const e = experience('sun-mars');
+  e.seek(42,'scrub');
+  for (const view of ['ride','cine','overview','ride']) {
+    e.setView(view);
+    e.dipA.fn();
+    assert.equal(e.sim.elapsed,42);
+    assert.equal(e.sim.playing,false);
+    assert.equal(e.state.view,view);
+    const link = new URL(e.shareUrl());
+    assert.equal(link.searchParams.get('route'),'sun-mars');
+    assert.equal(link.searchParams.get('view'),view === 'ride' ? 'ride' : null);
+  }
+});

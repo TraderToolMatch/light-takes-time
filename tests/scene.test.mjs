@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
+import { ridePose } from '../lib/ride.js';
 import { createEngine } from '../lib/scene.js';
 
 const asset = path => readFileSync(new URL('../public' + path, import.meta.url));
@@ -30,13 +31,13 @@ function element() {
   };
 }
 for (const [width, height] of [[320,568],[390,844],[844,390],[768,1024],[1440,900]]) {
-  test('scene calculations at ' + width + '×' + height + ' for both views and all routes', async t => {
+  test('scene calculations at ' + width + '×' + height + ' for all three views and all routes', async t => {
     const mobile = Math.min(width, height) < 600;
     const narrow = width < 900 || width / height < 0.85 || height < 560;
     global.window = { innerWidth:width, innerHeight:height, devicePixelRatio:3 };
     global.document = { createElement:element };
     t.after(() => { delete global.window; delete global.document; });
-    let count = 0, resizeCount = 0, position, cataloguePath, stars, ratio, sky, spin, visible;
+    let count = 0, resizeCount = 0, position, cataloguePath, stars, ratio, sky, spin, visible, uniforms;
     t.mock.method(global, 'fetch', async path => {
       cataloguePath = path;
       const data = asset(path);
@@ -57,6 +58,7 @@ for (const [width, height] of [[320,568],[390,844],[844,390],[768,1024],[1440,90
           new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
         visible = false;
         scene.traverseVisible(obj => {
+          if (obj.parent?.name === 'Ride the light') uniforms = obj.material.uniforms;
           if (obj.material?.uniforms?.dayMap) {
             spin = obj.rotation.y;
             visible = view.intersectsObject(obj);
@@ -89,15 +91,25 @@ for (const [width, height] of [[320,568],[390,844],[844,390],[768,1024],[1440,90
     engine.setMode('journey');
     for (const [from,to,km] of [['earth','moon',384400], ['sun','earth',149597870.7], ['sun','mars',228e6], ['sun','jupiter',778.5e6]]) {
       engine.setRoute({from,to,km,fromName:from,toName:to,milestones:[['Midpoint',km/2]]});
-      for (const view of ['cine','overview']) {
+      for (const view of ['cine','overview','ride']) {
         engine.setView(view);
         engine.cut();
         for (const p of [0,.001,.5,.999,1]) {
-          engine.frame(16*(count+1),{p,arrived:p===1,method:'natural',arriveAt:count*16});
+          engine.frame(16*(count+1),{p,playing:p<1,arrived:p===1,method:'natural',arriveAt:count*16});
         }
       }
     }
-    assert.equal(count,41);
+    assert.equal(count,61);
+    engine.frame(995, {p:.4, playing:true});
+    const moving = uniforms.phase.value;
+    engine.frame(1010, {p:.4, playing:false});
+    assert.equal(uniforms.phase.value, moving);
+    engine.frame(1020, {p:.4, playing:true});
+    assert.ok(uniforms.phase.value > moving);
+    engine.setReduced(true);
+    engine.frame(1040, {p:.4, playing:true});
+    assert.equal(uniforms.strength.value, 0);
+    engine.setReduced(false);
     const sizes = resizeCount;
     engine.resize(width, height);
     assert.equal(resizeCount, sizes, 'unchanged viewport should not clear the canvas');
@@ -105,30 +117,30 @@ for (const [width, height] of [[320,568],[390,844],[844,390],[768,1024],[1440,90
     engine.resize(width, height);
     assert.equal(resizeCount, sizes, 'toolbar changes must not clear the canvas');
     engine.setScroll(0.5, true);
-    engine.frame(700, {p:0.5});
+    engine.frame(1050, {p:0.5});
     assert.ok(!visible, 'scrolling must keep the active Jupiter route');
     const onRoute = position;
     engine.setScroll(1, true);
-    engine.frame(708, {p:0.5});
+    engine.frame(1058, {p:0.5});
     assert.ok(!visible && Math.abs(position[0] - onRoute[0]) < 0.1, 'keep the same camera past the footer');
     engine.setScroll(0, false);
-    engine.frame(716, {p:0.5});
+    engine.frame(1066, {p:0.5});
     assert.ok(!visible, 'return to the selected Sun to Jupiter route');
 
-    for (const view of ['cine', 'overview']) {
+    for (const view of ['cine', 'overview', 'ride']) {
       engine.setView(view);
       engine.cut();
-      engine.frame(720, {p:0.5});
+      engine.frame(1070, {p:0.5});
       engine.setScroll(0.9, true);
-      engine.frame(724, {p:0.51});
+      engine.frame(1074, {p:0.51});
       assert.ok(!visible, view + ' should stay on the selected route');
       engine.setScroll(0, false);
     }
     engine.setMode('hero');
     engine.cut();
-    engine.frame(732, {p:0});
+    engine.frame(1082, {p:0});
     const opening = {spin, sky};
-    let now = 732;
+    let now = 1082;
     const scroll = (progress, frames = 100) => {
       engine.setScroll(progress, progress > 0.15);
       for (let i=0; i<frames; i++) engine.frame(now += 16, {p:0});
@@ -154,3 +166,17 @@ for (const [width, height] of [[320,568],[390,844],[844,390],[768,1024],[1440,90
     assert.deepEqual({position, sky, spin}, still, 'honor reduced motion');
   });
 }
+
+test('the first-person destination grows, the projection stays finite and motion eases at arrival', () => {
+  for (const aspect of [.4,1,2.2]) {
+    let previous = 0;
+    for (let i=0; i<=100; i++) {
+      const pose = ridePose(i/100,aspect,i,false);
+      assert.ok(pose.radius > previous);
+      assert.ok(pose.bend > 0 && pose.bend < 1);
+      previous = pose.radius;
+    }
+    assert.equal(ridePose(1,aspect,8,false).strength,0);
+    assert.deepEqual(ridePose(.4,aspect,8,true),ridePose(.4,aspect,25,true));
+  }
+});

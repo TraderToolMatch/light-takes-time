@@ -27,6 +27,10 @@ export default function Relativity() {
         <p>How much would you age on a spaceship? Change your speed and watch the sky ahead.</p>
       </header>
       <Experiment />
+      <div className="td-flight">
+        <a href="/?view=ride">Ride the light <span aria-hidden="true">↗</span></a>
+        <p>Follow sunlight toward Earth in an artistic first-person flight.</p>
+      </div>
       <article>
         <h2>Would you feel time slow down?</h2>
         <p>Your heartbeat feels normal. So does every tick of your watch. But compare the same trip using Earth’s clocks and your watch, and you’ll find a difference. At 80% of light speed, six years pass for you during ten Earth years. Physicists call this <strong>time dilation</strong>.</p>

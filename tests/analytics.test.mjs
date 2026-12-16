@@ -102,3 +102,7 @@ test('the time dilation controls only send approved events after consent',()=>{
   f.emit({name:'relativity_play'});
   assert.equal(f.win.dataLayer.length,length);
 });
+
+test('the first-person camera is a recognised view', () => {
+  assert.equal(params({name:'view_changed',view:'ride'}).view_mode,'ride');
+});
