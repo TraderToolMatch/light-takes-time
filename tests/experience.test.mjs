@@ -181,3 +181,63 @@ test('switching cameras preserves a paused journey and shares the selected route
     assert.equal(link.searchParams.get('view'),view === 'ride' ? 'ride' : null);
   }
 });
+
+test('only the journey exposes the first-person button and time dilation link', () => {
+  const home = renderToStaticMarkup(React.createElement(Experience));
+  assert.doesNotMatch(home,/Ride the light|href="\/time-dilation"|Spacecraft clocks/);
+  const e = experience();
+  assert.match(renderToStaticMarkup(e.render()),/Ride the light/);
+  e.state.panel = true;
+  assert.match(renderToStaticMarkup(e.render()),/href="\/time-dilation"/);
+});
+
+test('both flight clocks measure the same route and arrival at the selected pace', () => {
+  for (const [id,earth,ship,shipText] of [
+    ['earth-moon',1.282349,.018135,'18 ms'],
+    ['sun-earth',499.054689,7.057523,'7.06 s'],
+    ['sun-mars',760.602197,10.756271,'10.76 s'],
+    ['sun-jupiter',2597.056187,36.727003,'36.73 s']
+  ]) {
+    const e=experience(id);
+    e.setSpeed(100);
+    e.setView('ride'); e.dipA.fn();
+    assert.equal(e.sim.speed,1);
+    assert.equal(e.state.clock,'ship');
+    e.play(1000);
+    assert.ok(Math.abs(e.getElapsed(1000+ship*500)/e.route().T-.5)<.00001);
+    e.seek(e.route().T/2,'scrub');
+    const before=e.sim.elapsed;
+    e.pause();
+    e.setClock('earth');
+    assert.ok(e.sim.elapsed>=before);
+    const paused=e.sim.elapsed;
+    e.setClock('ship');
+    assert.equal(e.sim.elapsed,paused);
+    e.setClock('earth');
+    e.seek(0,'scrub');
+    e.play(1000);
+    assert.ok(Math.abs(e.getElapsed(1000+earth*500)/e.route().T-.5)<.000001);
+    e.step(1000+earth*1000+1);
+    assert.ok(e.sim.arrived);
+    const html = renderToStaticMarkup(e.render());
+    assert.ok(html.includes(shipText + ' on board'));
+    assert.match(html,/Replay in onboard time/);
+  }
+});
+
+test('changing clock or leaving first person reanchors live playback without a jump', t => {
+  let now=1000;
+  t.mock.method(performance,'now',()=>now);
+  const e=experience();
+  e.setView('ride'); e.dipA.fn();
+  e.play(now);
+  now+=2000;
+  const before=e.getElapsed(now);
+  assert.ok(before>141 && before<142);
+  e.setClock('earth');
+  assert.equal(e.getElapsed(now),before);
+  now+=1000;
+  assert.ok(Math.abs(e.getElapsed(now)-before-.9999)<1e-8);
+  e.setView('cine'); e.dipA.fn();
+  assert.ok(Math.abs(e.getElapsed(now+1000)-before-1.9999)<1e-8);
+});

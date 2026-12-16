@@ -39,7 +39,8 @@ for (const r of [null, ...routes]) {
 const lab = read(pages+'time-dilation.html');
 const labUrl = new URL('time-dilation',root).href;
 assert.ok(urls.includes(labUrl));
-assert.ok(home.includes('href="/time-dilation"'));
+assert.ok(!home.includes('href="/time-dilation"'), 'The home screen should have a single launch path');
+assert.ok(read(pages+'light-travel-time/'+routes[0].slug+'.html').includes('href="/time-dilation"'));
 assert.ok(lab.includes('rel="canonical" href="' + labUrl + '"'));
 assert.ok(lab.includes('name="robots" content="index, follow'));
 assert.ok(lab.includes('id="td-velocity"'));
