@@ -803,7 +803,7 @@ export default class Experience extends React.Component {
       narrTop: wide ? 'clamp(156px, 27vh, 250px)' : 'calc(max(30px, env(safe-area-inset-top)) + 104px)', narrFont: wide ? 'clamp(18px, 1.7vw, 22px)' : '17px',
       showArrival: st.arrived && journey, arrivalText: riding ? flightSummary(r) : ARRIVAL[r.id], arrivalHow,
       arrTop: wide ? '50%' : 'auto', arrBottom: wide ? 'auto' : 'calc(150px + env(safe-area-inset-bottom))', arrTransform: wide ? 'translateY(-42%)' : 'none',
-      arrGap: wide ? '16px' : '10px', arrPad: wide ? '0' : '56px 24px 4px', arrMargin: wide ? '0' : '0 -24px', arrBg: wide ? 'none' : 'linear-gradient(to top, rgba(6,7,12,0.9) 40%, rgba(6,7,12,0))',
+      arrGap: wide ? '16px' : '10px', arrPad: wide ? '0' : '56px 24px 4px', arrMargin: wide ? '0' : '0 -24px',
       otherRoutes: ROUTES.filter(o => o.id !== r.id).map(o => ({ label: o.label, time: travelDuration(o), onSelect: pick(o.id) })),
       ctrlOpacity: !st.uiIn ? 0 : st.idle ? 0.28 : 1,
       ctrlFocusIn: () => this.setState({ ctrlFocus: true, idle: false }), ctrlFocusOut: () => this.setState({ ctrlFocus: false }),
@@ -854,7 +854,7 @@ export default class Experience extends React.Component {
   }
 
   render() {
-    const { arrBg, arrBottom, arrGap, arrMargin, arrPad, arrTop, arrTransform, arrivalHow, arrivalText, arrived, bar1, bar2, bar3, bar4, bar5, begin, beginRef, btnOff, btnOn, captionOpacity, captionSub, closePanel, ctaColor, ctaSpacing, ctrlFocusIn, ctrlFocusOut, ctrlOpacity, destUpper, dimRef, distanceDone, distanceLeft, distanceTotal, dotOpacity, dotRef, dotScale, dotX, elapsedText, fadeRef, goHome, h1Ref, hasKicker, hasToast, heroFont, heroOpacity, heroPE, heroTf, heroTop, isJourney, isNarrow, isWide, jump, jumpOpacity, labelRef, lineA, liveText, narrFont, narrKicker, narrOpacity, narrText, narrTop, navBgRef, navFocus, navRef, noGL, oRef, onCredit, onTrackDown, onTrackKey, onTrackMove, onTrackUp, originUpper, otherRoutes, panel, panelAria, pausedUi, pctCss, pctInt, photonRef, playLabel, playingUi, progressText, railRef, railThumbRef, reduced, remainingText, restart, routeAria, routeCaps, routeItems, routeNote, scaleNote, sceneLabel, sectionRef, setSpeed1, setSpeed10, setSpeed100, setViewCine, setViewOverview, share, showArrival, showHero, soundAria, soundColor, soundLabel, soundPressed, soundWord, sp100Aria, sp100Color, sp100Line, sp10Aria, sp10Color, sp10Line, sp1Aria, sp1Color, sp1Line, speedColor, speedLong, speedShort, stageOpacity, stageRef, sweepAnim, toast, togglePanel, togglePlay, toggleSound, trackRef, trailS, travelTimeLong, vCineAria, vCineBg, vCineColor, vOvAria, vOvBg, vOvColor } = this.renderVals();
+    const { arrBottom, arrGap, arrMargin, arrPad, arrTop, arrTransform, arrivalHow, arrivalText, arrived, bar1, bar2, bar3, bar4, bar5, begin, beginRef, btnOff, btnOn, captionOpacity, captionSub, closePanel, ctaColor, ctaSpacing, ctrlFocusIn, ctrlFocusOut, ctrlOpacity, destUpper, dimRef, distanceDone, distanceLeft, distanceTotal, dotOpacity, dotRef, dotScale, dotX, elapsedText, fadeRef, goHome, h1Ref, hasKicker, hasToast, heroFont, heroOpacity, heroPE, heroTf, heroTop, isJourney, isNarrow, isWide, jump, jumpOpacity, labelRef, lineA, liveText, narrFont, narrKicker, narrOpacity, narrText, narrTop, navBgRef, navFocus, navRef, noGL, oRef, onCredit, onTrackDown, onTrackKey, onTrackMove, onTrackUp, originUpper, otherRoutes, panel, panelAria, pausedUi, pctCss, pctInt, photonRef, playLabel, playingUi, progressText, railRef, railThumbRef, reduced, remainingText, restart, routeAria, routeCaps, routeItems, routeNote, scaleNote, sceneLabel, sectionRef, setSpeed1, setSpeed10, setSpeed100, setViewCine, setViewOverview, share, showArrival, showHero, soundAria, soundColor, soundLabel, soundPressed, soundWord, sp100Aria, sp100Color, sp100Line, sp10Aria, sp10Color, sp10Line, sp1Aria, sp1Color, sp1Line, speedColor, speedLong, speedShort, stageOpacity, stageRef, sweepAnim, toast, togglePanel, togglePlay, toggleSound, trackRef, trailS, travelTimeLong, vCineAria, vCineBg, vCineColor, vOvAria, vOvBg, vOvColor } = this.renderVals();
     const riding = this.state.view === 'ride';
     return (
 <div id={"top"} style={{"overflowX": "clip", "background": "transparent", "color": "var(--color-text)", "fontFamily": "var(--font-body)", "minWidth": "0"}}>
@@ -944,7 +944,7 @@ export default class Experience extends React.Component {
     </div>}
 
     {showArrival && <>
-      <div className={riding ? "arrival ship-arrival" : "arrival"} style={{"position": "absolute", "zIndex": "6", "left": "max(24px, 5vw)", "right": "24px", "top": arrTop, "bottom": arrBottom, "transform": arrTransform, "maxWidth": "410px", "display": "flex", "flexDirection": "column", "gap": arrGap, "padding": arrPad, "margin": arrMargin, "background": arrBg, "textShadow": "0 0 28px rgba(0,0,0,0.75)"}}>
+      <div className={riding ? "arrival ship-arrival" : "arrival"} style={{"position": "absolute", "zIndex": "6", "left": "max(24px, 5vw)", "right": "24px", "top": arrTop, "bottom": arrBottom, "transform": arrTransform, "maxWidth": "410px", "display": "flex", "flexDirection": "column", "gap": arrGap, "padding": arrPad, "margin": arrMargin}}>
         <span style={{"fontSize": "11px", "letterSpacing": "0.3em", "color": "#d9b878"}}>{"ARRIVED · "}{destUpper}{riding && " · " + cruiseSpeed + " c"}</span>
         <p style={{"margin": "0", "fontSize": "clamp(20px, 2.1vw, 28px)", "fontWeight": "300", "lineHeight": "1.3", "letterSpacing": "-0.015em", "color": "#f6efe2", "textWrap": "pretty"}}>{arrivalText}</p>
         <div style={{"display": "flex", "flexWrap": "wrap", "gap": "4px 18px", "fontSize": "13px", "color": "var(--color-neutral-300)", "fontVariantNumeric": "tabular-nums"}}>
@@ -959,7 +959,7 @@ export default class Experience extends React.Component {
           this.restart();
         }}>{this.state.clock === 'earth' ? 'Replay in onboard time' : 'Replay in Earth time'}</button>}
         {isNarrow && !riding && <>
-          <button type={"button"} data-panel={"1"} onClick={togglePanel} style={{"alignSelf": "flex-start", "minHeight": "44px", "padding": "0 18px", "border": "0", "borderRadius": "22px", "background": "rgba(10,11,18,0.5)", "color": "#f3ead8", "fontFamily": "var(--font-body)", "fontSize": "13px", "letterSpacing": "0.04em", "cursor": "pointer"}}>{"Choose another route"}</button>
+          <button type={"button"} data-panel={"1"} onClick={togglePanel} style={{"alignSelf": "flex-start", "minHeight": "44px", "padding": "0 18px", "border": "1px solid #e6cf9f70", "borderRadius": "22px", "background": "transparent", "color": "#f3ead8", "fontFamily": "var(--font-body)", "fontSize": "13px", "letterSpacing": "0.04em", "cursor": "pointer"}}>{"Choose another route"}</button>
         </>}
         {isWide && <>
         <div style={{"display": "flex", "flexDirection": "column", "alignItems": "flex-start", "gap": "2px", "marginTop": "4px"}}>

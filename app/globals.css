@@ -275,7 +275,7 @@ body:has(.support-card) .analytics-choice { top:max(12px,env(safe-area-inset-top
 .flight-timing small { font-size:12px; color:#d2d6e0; }
 .clock-replay {
   cursor:pointer; min-height:44px; align-self:flex-start; border-radius:24px;
-  color:#f2dfbe; background:#141721db; border:1px solid #e6cf9f70;
+  color:#f2dfbe; background:transparent; border:1px solid #e6cf9f70;
   padding:0 18px; font:400 14px var(--font-body);
 }
 .clock-replay:hover { color:white; border-color:white; }
@@ -293,7 +293,12 @@ body:has(.support-card) .analytics-choice { top:max(12px,env(safe-area-inset-top
 }
 .ship-arrival p { white-space:pre-line; color:#d5eaff !important; }
 .ship-arrival p::first-line { color:#f8deb4; }
-.ship-arrival { text-shadow:0 1px 5px #000,0 0 16px #000 !important; }
+/* Let the moving sky show through the entire arrival, including on scroll. */
+.arrival {
+  background:transparent;
+  text-shadow:0 1px 3px #000,0 0 6px #000,0 0 14px #000;
+}
+.arrival button { text-shadow:inherit; }
 body:has(.journey .ship-arrival) .analytics-choice {
   bottom:auto; top:max(12px,env(safe-area-inset-top)); max-height:34svh;
   padding:12px 16px;
@@ -304,10 +309,6 @@ body:has(.journey .ship-arrival) .analytics-choice p { margin:5px 0 10px; line-h
     left:auto; right:max(24px,env(safe-area-inset-right)); top:max(70px,env(safe-area-inset-top));
   }
   .ship-arrival { transform:translateY(-50%) !important; }
-  .ship-arrival::before {
-    content:""; position:absolute; inset:-30px -20px; z-index:-1; pointer-events:none;
-    background:radial-gradient(ellipse closest-side at 50% 50%,#06070ce0,transparent 100%);
-  }
 }
 @media (max-height:650px) {
   .flight-clocks { margin:4px 0; }
