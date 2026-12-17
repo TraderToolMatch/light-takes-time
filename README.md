@@ -72,6 +72,24 @@ and Event count for repeated clicks. Filter support_placement by prompt, footer 
 A click alone cannot confirm a donation. Check guide_launch, guide_opened and scroll_depth for reading behavior.
 Only consenting visitors are represented. Do not initialize a second Google tag or enable automatic enhanced measurement without reviewing the policy.
 
+### First-person and time dilation reports
+
+- Use ride_entered → ride_speed_changed → arrival_reached (view_mode = ride) to explore preset use.
+  A direct ride link counts on first playback. Switching cameras counts on entry.
+  ride_exited measures explicit camera exits and Home, not closing a browser.
+- Break down ride_speed_changed by previous_ship_speed, ship_speed and journey_stage.
+  The four ship presets are 50%, 90%, 99% and 99.99%. Stage arrived means a whole-trip comparison.
+  The speed at arrival is the final selected speed, not an average across the trip.
+- ride_clock_changed tracks manual clock changes. ride_replay measures replay with the other clock.
+  ride_clock is the new pace (ship or earth). A replay also counts in journey_restarted.
+- interaction_source distinguishes camera_button, details, arrival, ride_link and other controls.
+  time_dilation_opened measures links to the lab and ride_launch measures its return link to the ride.
+- In the lab use relativity_speed_changed (preset or slider), relativity_play, relativity_pause,
+  relativity_resume, relativity_complete, relativity_skip, relativity_zoom_in, relativity_zoom_out
+  and relativity_formula_opened. Non-preset slider values use broad speed bands.
+- To compare support interest, segment support_shown and support_clicked by view_mode and route.
+  Settings describe the active simulation at each action. They do not prove a feature caused a click.
+
 Edit `components/SupportPrompt.tsx` for wording and `lib/support-timer.mjs` for timing.
 
 ## Performance and compatibility

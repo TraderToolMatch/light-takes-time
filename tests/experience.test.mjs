@@ -308,3 +308,42 @@ test('speed changes preserve elapsed clocks and position, including after a rewi
   assert.equal(e.sim.beta,.9);
   assert.deepEqual(read(),{earth:0,ship:0});
 });
+
+test('real journey controls send exactly one GA event per change and keep the previous speed', async t=>{
+  const {createAnalytics}=await import('../lib/analytics.mjs');
+  const win=global.window=Object.assign(new EventTarget(),{
+    location:{origin:'https://lighttakestime.com',pathname:'/'},scrollY:0,innerHeight:500
+  });
+  t.after(()=>{delete global.window;});
+  const doc=Object.assign(new EventTarget(),{
+    documentElement:{scrollHeight:1500},createElement:()=>({}),head:{appendChild:()=>{}}
+  });
+  const a=createAnalytics(win,doc);
+  const e=experience();
+  e.setSpeed(10);
+  assert.equal(win.dataLayer,undefined);
+  a.start();
+  e.setView('ride','camera_button');e.dipA.fn();
+  e.setCruise(.9);e.setCruise(.9);
+  e.setClock('earth');e.setClock('earth');
+  e.play(1000);
+  e.step(2000);
+  e.seek(e.route().T,'skip');
+  e.setCruise(.99);
+  e.setClock('ship','arrival');
+  e.setView('cine','camera_button');e.dipA.fn();
+  const hits=win.dataLayer.slice(3);
+  assert.deepEqual(hits.map(e=>e[1]),['view_changed','ride_entered','ride_speed_changed','ride_clock_changed',
+    'journey_started','arrival_reached','ride_speed_changed','ride_replay','ride_exited','view_changed']);
+  assert.equal(hits[1][2].interaction_source,'camera_button');
+  assert.equal(hits[2][2].previous_ship_speed,'99.99%');
+  assert.equal(hits[4][2].ride_clock,'earth');
+  assert.equal(hits[5][2].arrival_method,'skip');
+  assert.equal(hits[6][2].journey_stage,'arrived');
+  assert.equal(hits[7][2].ride_clock,'ship');
+  assert.ok(hits.slice(0,-1).every(h=>!h[2].playback_speed && h[2].view_mode==='ride'));
+  assert.equal(hits.at(-1)[2].playback_speed,'10x');
+  a.stop();
+  e.setView('ride');e.dipA.fn();e.setCruise(.5);
+  assert.equal(win.dataLayer.length,hits.length+3);
+});

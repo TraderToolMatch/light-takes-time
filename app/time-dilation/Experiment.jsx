@@ -5,7 +5,8 @@ import { createSky } from './sky';
 
 const percent = n => Number((100 * n).toFixed(2)) + '%';
 const format = years => years.toFixed(2);
-const emit = name => window.dispatchEvent(new CustomEvent('lighttakestime:event', {detail:{name}}));
+const emit = (name,beta,source) => window.dispatchEvent(new CustomEvent('lighttakestime:event',
+  {detail:{name,beta,source}}));
 
 function Sky({beta}) {
   const [zoomed, setZoomed] = useState(false);
@@ -33,7 +34,10 @@ function Sky({beta}) {
     </div>
     <div className="td-bearing">
       <span>Guide star &nbsp;·&nbsp; {angle.toFixed(1)}° from ahead</span>
-      {beta >= .99 && <button aria-pressed={closeUp} onClick={()=>setZoomed(!closeUp)}>{closeUp ? 'Zoom out' : 'Zoom 10×'}</button>}
+      {beta >= .99 && <button aria-pressed={closeUp} onClick={()=>{
+        emit(closeUp ? 'relativity_zoom_out' : 'relativity_zoom_in', beta);
+        setZoomed(!closeUp);
+      }}>{closeUp ? 'Zoom out' : 'Zoom 10×'}</button>}
     </div>
   </div>;
 }
@@ -55,7 +59,7 @@ export default function Experiment() {
   const [years, setYears] = useState(EARTH_YEARS);
   const [running, setRunning] = useState(false);
   const transition = useRef(0);
-  const touched = useRef(false);
+  const selected = useRef(beta);
   const clocks = compareClocks(beta, years);
   const total = compareClocks(beta);
   useEffect(() => () => cancelAnimationFrame(transition.current), []);
@@ -75,10 +79,16 @@ export default function Experiment() {
     document.addEventListener('visibilitychange', pause);
     return () => { cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', pause); };
   }, [running]);
-  useEffect(() => { if (years >= EARTH_YEARS) setRunning(false); }, [years]);
+  useEffect(() => {
+    if (running && years >= EARTH_YEARS) {
+      emit('relativity_complete',selected.current);
+      setRunning(false);
+    }
+  }, [years,running]);
 
   function choose(value, animate = false) {
-    if (!touched.current) { touched.current = true; emit('relativity_speed_changed'); }
+    if (animate && value !== selected.current) emit('relativity_speed_changed',value,'preset');
+    selected.current = value;
     // A speed change sets up a new constant-speed trip, never a clock running backwards.
     setRunning(false);
     setYears(EARTH_YEARS);
@@ -97,7 +107,8 @@ export default function Experiment() {
     transition.current = requestAnimationFrame(step);
   }
   function toggle() {
-    if (years === EARTH_YEARS) { setYears(0); emit('relativity_play'); }
+    if (years === EARTH_YEARS) { setYears(0); emit('relativity_play',selected.current); }
+    else emit(running ? 'relativity_pause' : 'relativity_resume', selected.current);
     setRunning(!running);
   }
   return <section className="td-lab" aria-label="Time dilation simulator">
@@ -125,7 +136,7 @@ export default function Experiment() {
           </svg>
           {running ? 'Pause clocks' : years === EARTH_YEARS ? 'Play 10 years' : 'Resume clocks'}
         </button>
-        {years < EARTH_YEARS && <button className="td-end" onClick={()=>{setRunning(false);setYears(EARTH_YEARS);}}>Skip to end</button>}
+        {years < EARTH_YEARS && <button className="td-end" onClick={()=>{emit('relativity_skip',selected.current);setRunning(false);setYears(EARTH_YEARS);}}>Skip to end</button>}
         <small>1 second = 1 Earth year</small>
       </div>
       <p className="td-result" aria-live="polite" aria-atomic="true">
@@ -134,7 +145,7 @@ export default function Experiment() {
       </p>
     </div>
     <div id="analytics-slot" />
-    <details>
+    <details onToggle={e=>{if(e.currentTarget.open) emit('relativity_formula_opened',selected.current);}}>
       <summary>How are the clocks calculated?</summary>
       <p>Divide speed <i>v</i> by light speed <i>c</i>. The closer that fraction gets to one, the smaller the fraction of Earth time that passes on board.</p>
       <p className="td-formula">Ship time = Earth time × √(1 − (v/c)²)</p>

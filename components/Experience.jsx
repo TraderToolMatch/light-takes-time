@@ -28,6 +28,8 @@ const km = v => Math.round(v).toLocaleString('en-US') + ' km';
 const percent = beta => Math.round(beta * 10000) / 100;
 const clockRatio = beta => (1 / clockRate(beta)).toFixed(2);
 
+const journeyStage = s => s.arrived ? 'arrived' : s.playing ? 'playing' : s.elapsed > 0 ? 'paused' : 'ready';
+
 function CruiseSpeeds({beta, choose}) {
   return <div className="cruise-speeds" role="group" aria-label="Percentage of light speed">
     {CRUISE_SPEEDS.map(speed => <button key={speed} type="button"
@@ -245,6 +247,7 @@ export default class Experience extends React.Component {
     try { const q = new URLSearchParams(location.search).get('route'); if (q && ROUTES.some(r => r.id === q)) initial = q; } catch (e) {}
     if (new URLSearchParams(location.search).get('view') === 'ride') {
       this.sim.view = 'ride';
+      this.sim.directRide = true;
       const requested = Number(new URLSearchParams(location.search).get('pct'));
       this.sim.beta = CRUISE_SPEEDS.find(v => percent(v) === requested) ?? CRUISE_BETA;
       this.setState({view:'ride', beta:this.sim.beta});
@@ -332,8 +335,10 @@ export default class Experience extends React.Component {
   route() { return routeById(this.sim.routeId); }
   emit(name, detail = {}) {
     if (typeof window === 'undefined') return;
+    const s = this.sim;
+    const settings = s.view === 'ride' ? {beta:s.beta, clock:s.clock} : {speed:s.speed};
     window.dispatchEvent(new CustomEvent('lighttakestime:event', {
-      detail: { name, route: this.sim.routeId, view: this.sim.view, speed: this.sim.speed, ...detail }
+      detail: { name, route:s.routeId, view:s.view, stage:journeyStage(s), ...settings, ...detail }
     }));
   }
   flashCaption() { clearTimeout(this.capTimer); this.setState({ caption: true }); this.capTimer = this.later(() => this.setState({ caption: false }), 8000); }
@@ -383,12 +388,13 @@ export default class Experience extends React.Component {
     this.emit('home_clicked');
     const reset = () => {
       const s = this.sim;
-      Object.assign(s, { mode: 'hero', routeId: 'sun-earth', clock: 'ship', beta: CRUISE_BETA, legs: [], speed: 1, elapsed: 0, prevE: 0, playing: false, pendingAt: 0, arrived: false, method: null });
+      if (s.view === 'ride') this.emit('ride_exited',{source:'home'});
+      Object.assign(s, { mode: 'hero', view:'cine', directRide:false, routeId: 'sun-earth', clock: 'ship', beta: CRUISE_BETA, legs: [], speed: 1, elapsed: 0, prevE: 0, playing: false, pendingAt: 0, arrived: false, method: null });
       s.speedsUsed = new Set([s.speed]); this.introT0 = 0; this.introSwitched = false; this.moments = []; this.nq = [];
       clearTimeout(this.narrTimer); clearTimeout(this.capTimer);
       if (this.eng) { this.eng.setMode('hero'); this.eng.setIntro(0); this.eng.cut(); }
       window.scrollTo({ top: 0, behavior: 'auto' });
-      this.setState({ mode: 'hero', clock: 'ship', beta: CRUISE_BETA, legs: [], speed: 1, heroOut: false, dotGone: false, hot: false, uiIn: false, caption: false, panel: false, narrOn: false, idle: false, elapsed: 0, playing: false, arrived: false, method: null, routeId: 'sun-earth', live: 'Back at the beginning.' });
+      this.setState({ mode: 'hero', view:'cine', clock: 'ship', beta: CRUISE_BETA, legs: [], speed: 1, heroOut: false, dotGone: false, hot: false, uiIn: false, caption: false, panel: false, narrOn: false, idle: false, elapsed: 0, playing: false, arrived: false, method: null, routeId: 'sun-earth', live: 'Back at the beginning.' });
       try { if (/^https?:/.test(location.protocol)) { const u = new URL(location.href); u.searchParams.delete('route'); u.searchParams.delete('view'); u.searchParams.delete('pct'); history.replaceState(history.state, '', u.toString()); } } catch (e) {}
     };
     const inHero = this.sim.mode === 'hero';
@@ -438,17 +444,20 @@ export default class Experience extends React.Component {
     } else if (s.elapsed > (s.legs.at(-1)?.end ?? 0)) {
       s.legs = [...s.legs, { end:s.elapsed, beta:s.beta }];
     }
+    const previousBeta = s.beta;
     s.beta = beta;
+    this.emit('ride_speed_changed', { previousBeta, source:'preset' });
     if (s.arrived) this.setState({live:flightSummary(this.route(), s)});
     this.updateJourneyUrl();
     this.poke();
     this.sync(true);
   }
-  setClock(clock) {
+  setClock(clock, source = 'clock_panel') {
     const s = this.sim;
     if (s.view !== 'ride' || s.clock === clock) return;
     this.reanchor();
     s.clock = clock;
+    this.emit(source === 'arrival' ? 'ride_replay' : 'ride_clock_changed', {source});
     this.poke();
     this.sync(true);
   }
@@ -456,7 +465,11 @@ export default class Experience extends React.Component {
     const s = this.sim; now = now || performance.now();
     if (s.arrived) { this.restart(); return; }
     s.pendingAt = 0; s.playing = true; s.anchorE = s.elapsed; s.anchorW = now;
-    if (!s.started) { s.started = true; s.milestone = 0; s.speedsUsed = new Set([s.speed]); this.emit('journey_started', { speed: s.speed }); }
+    if (s.directRide && s.view === 'ride') {
+      s.directRide = false;
+      this.emit('ride_entered',{source:'ride_link'});
+    }
+    if (!s.started) { s.started = true; s.milestone = 0; s.speedsUsed = new Set([s.speed]); this.emit('journey_started'); }
     this.sync(true);
   }
   pause() {
@@ -514,7 +527,7 @@ export default class Experience extends React.Component {
     if (s.playing) s.speedsUsed.add(v);
     s.speed = v; this.emit('playback_speed_changed', { speed: v }); this.sync(true);
   }
-  setView(v) {
+  setView(v, source = 'details') {
     if (this.sim.view === v) return;
     this.setState({panel:false, narrOn:false});
     this.poke();
@@ -527,13 +540,16 @@ export default class Experience extends React.Component {
         s.speed = 1;
         s.clock = 'ship';
       } else if (s.view === 'ride') {
+        this.emit('ride_exited',{source});
+        s.directRide = false;
         s.speed = s.previousSpeed || 1;
       }
       this.nq = [];
       s.prevE = s.elapsed;
       s.view = v;
       if (s.arrived) this.setState({live:v === 'ride' ? flightSummary(this.route(), s) : ARRIVAL[s.routeId]});
-      this.emit('view_changed');
+      this.emit('view_changed',{source});
+      if (v === 'ride') this.emit('ride_entered',{source});
       this.flashCaption();
       this.updateJourneyUrl();
       if (this.eng) { this.eng.setView(v); this.eng.cut(); }
@@ -873,12 +889,12 @@ export default class Experience extends React.Component {
       progressText: (riding ? pace + ' ' : '') + elapsedText + ' of ' + (riding ? flightTime(flightClocks(T, st.beta, st.legs)[clock]) : durLong(T)) + ', ' + km(kmDone) + ' travelled',
       onTrackDown: ev => { const el = ev.currentTarget; try { el.setPointerCapture(ev.pointerId); } catch (x) {} this.scrubbing = true; this.wasPlaying = this.sim.playing || !!this.sim.pendingAt; if (this.wasPlaying) this.pause(); this.scrubTo(ev.clientX); },
       onTrackMove: ev => { if (this.scrubbing) this.scrubTo(ev.clientX); },
-      onTrackUp: () => { if (!this.scrubbing) return; this.scrubbing = false; this.emit('timeline_scrubbed'); if (this.wasPlaying && !this.sim.arrived) this.play(); },
+      onTrackUp: () => { if (!this.scrubbing) return; this.scrubbing = false; this.emit('timeline_scrubbed',{source:'timeline'}); if (this.wasPlaying && !this.sim.arrived) this.play(); },
       onTrackKey: ev => {
         const k = ev.key, cur = this.sim.elapsed, f = ev.shiftKey ? 0.1 : 0.01; let v = null;
         if (k === 'ArrowRight' || k === 'ArrowUp') v = cur + T * f; else if (k === 'ArrowLeft' || k === 'ArrowDown') v = cur - T * f;
         else if (k === 'PageUp') v = cur + T * 0.1; else if (k === 'PageDown') v = cur - T * 0.1; else if (k === 'Home') v = 0; else if (k === 'End') v = T;
-        if (v !== null) { ev.preventDefault(); this.seek(v, k === 'End' ? 'skip' : 'scrub'); }
+        if (v !== null) { ev.preventDefault(); this.seek(v, k === 'End' ? 'skip' : 'scrub'); if (!ev.repeat) this.emit('timeline_scrubbed',{source:'keyboard'}); }
       },
       soundWord: st.sound ? 'SOUND ON' : 'SOUND OFF', soundColor: st.sound ? '#f0e6cf' : 'rgba(236,236,232,0.62)',
       soundAria: st.sound ? 'Ambient sound is on. Turn it off' : 'Ambient sound is off. Turn it on',
@@ -909,7 +925,11 @@ export default class Experience extends React.Component {
     <div ref={dimRef} style={{"position": "absolute", "inset": "0", "background": "#06070c", "opacity": "0"}}></div>
   </div>
 
-<section ref={sectionRef} className="journey" aria-label={"Light Takes Time interactive journey"} style={{"position": "relative", "height": "100svh", "minHeight": "520px", "overflow": "hidden", "background": "transparent", "touchAction": "manipulation"}}>
+<section ref={sectionRef} className="journey"
+  data-route={isJourney ? this.state.routeId : undefined} data-view={this.state.view}
+  data-stage={journeyStage(this.state)} data-speed={this.state.speed}
+  data-beta={riding ? this.state.beta : undefined} data-clock={riding ? this.state.clock : undefined}
+  aria-label={"Light Takes Time interactive journey"} style={{"position": "relative", "height": "100svh", "minHeight": "520px", "overflow": "hidden", "background": "transparent", "touchAction": "manipulation"}}>
   {noGL && !isJourney && <>
     <div aria-hidden={"true"} style={{"position": "absolute", "inset": "0", "overflow": "hidden"}}>
       <div style={{"position": "absolute", "right": "-22vmax", "bottom": "-58vmax", "width": "110vmax", "height": "110vmax", "borderRadius": "50%", "background": "radial-gradient(circle at 28% 26%, rgba(6,7,12,0) 34%, rgba(6,7,12,0.97) 64%), var(--earth-map) 40% 30% / cover", "boxShadow": "-6px -10px 60px rgba(110,160,255,0.22)"}}></div>
@@ -999,7 +1019,7 @@ export default class Experience extends React.Component {
         </div>
         {riding && <button type="button" className="clock-replay" onClick={() => {
           this.sectionRef.current?.scrollIntoView({block:'start', behavior:'instant'});
-          this.setClock(this.state.clock === 'earth' ? 'ship' : 'earth');
+          this.setClock(this.state.clock === 'earth' ? 'ship' : 'earth', 'arrival');
           this.restart();
         }}>{this.state.clock === 'earth' ? 'Replay in onboard time' : 'Replay in Earth time'}</button>}
         {isNarrow && !riding && <>
@@ -1024,7 +1044,7 @@ export default class Experience extends React.Component {
       <div style={{"maxWidth": "1100px", "margin": "0 auto", "position": "relative"}}>
 
         {!noGL && !panel && !arrived && <button type="button" className="ride-switch"
-          onClick={()=>this.setView(riding ? 'cine' : 'ride')}>
+          onClick={()=>this.setView(riding ? 'cine' : 'ride','camera_button')}>
           <RideIcon />{riding ? 'Exit first person' : 'Ride the light'}
         </button>}
         {panel && <>

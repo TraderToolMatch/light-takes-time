@@ -10,7 +10,7 @@ export default function Privacy() {
   return <main className="privacy-page">
     <a href="/">← Back to Light Takes Time</a>
     <h1>Privacy &amp; cookies</h1>
-    <p>Updated 12 December 2026</p>
+    <p>Updated 17 December 2026</p>
     <p>I’m Evan Christidis, the person responsible for Light Takes Time in Greece.
       You can use every part of this free, ad-free simulator without analytics.
       To contact me, email <a href="mailto:hello@evanchristidis.com">hello@evanchristidis.com</a>.</p>
@@ -27,7 +27,9 @@ export default function Privacy() {
     <h2>Optional analytics</h2>
     <p>Only with your consent will I load Google Tag Manager and Google Analytics 4 to understand how people use the simulator and improve it.
       Google receives a browser identifier, page and referral information, approximate location, device and browser details, and interactions.
-      These include scroll depth, routes, playback progress, speed, view, pauses, skips, arrivals, guide links, support prompt views, dismissals and support clicks.
+      These include scroll depth, routes, camera views, playback progress, pauses, skips and arrivals.
+      I also measure ship speed choices, clock switches, replays, guide links and use of the time dilation experiment.
+      Support prompt views, dismissals and link clicks can include the current journey settings.
       I don’t use advertising tags or session recordings.</p>
     <p>Google Analytics uses first-party cookies named <code>_ga</code> and <code>_ga_*</code> to distinguish browsers and sessions.
       The site requests a 180-day lifetime without renewal on each visit. Browser limits may shorten this.

@@ -96,7 +96,7 @@ test('the time dilation controls only send approved events after consent',()=>{
   assert.equal(f.win.dataLayer,undefined);
   f.start();
   f.emit({name:'relativity_speed_changed',beta:.9});
-  assert.deepEqual([...f.win.dataLayer.at(-1)],['event','relativity_speed_changed',{send_to:measurement}]);
+  assert.deepEqual([...f.win.dataLayer.at(-1)],['event','relativity_speed_changed',{send_to:measurement,ship_speed:'90%'}]);
   f.stop();
   const length=f.win.dataLayer.length;
   f.emit({name:'relativity_play'});
@@ -105,4 +105,56 @@ test('the time dilation controls only send approved events after consent',()=>{
 
 test('the first-person camera is a recognised view', () => {
   assert.equal(params({name:'view_changed',view:'ride'}).view_mode,'ride');
+});
+
+test('ride context excludes playback multipliers, unknown speeds and arbitrary text',()=>{
+  const base={name:'ride_speed_changed',view:'ride',route:'sun-earth',speed:1};
+  assert.deepEqual(params({...base,source:'preset',beta:.9999,clock:'earth',previousBeta:.5,stage:'playing'}),{
+    send_to:measurement,journey_route:'sun-earth',view_mode:'ride',ship_speed:'99.99%',
+    ride_clock:'earth',previous_ship_speed:'50%',journey_stage:'playing',interaction_source:'preset'
+  });
+  assert.deepEqual(params({...base,source:'private',clock:'private',previousBeta:.55,beta:1,stage:'private'}),{
+    send_to:measurement,journey_route:'sun-earth',view_mode:'ride'
+  });
+});
+
+test('one committed lab slider adjustment, no input sampling, no events after withdrawal',()=>{
+  const f=fixture('/time-dilation');
+  const move=(type,id='td-velocity')=>{
+    const e=new Event(type);
+    Object.defineProperty(e,'target',{value:{id,valueAsNumber:97.23}});
+    f.doc.dispatchEvent(e);
+  };
+  move('change');
+  f.start(); f.start();
+  for(let i=0;i<60;i++) move('input');
+  move('change','other'); move('change');
+  for(const name of ['relativity_zoom_in','relativity_zoom_out','relativity_formula_opened',
+      'relativity_pause','relativity_resume','relativity_complete','relativity_skip']) f.emit({name,beta:.99});
+  f.stop(); move('change');
+  const hits=f.win.dataLayer.slice(3);
+  assert.equal(hits.length,8);
+  assert.deepEqual([...hits[0]],['event','relativity_speed_changed',{send_to:measurement,ship_speed:'90–<99%',interaction_source:'slider'}]);
+  assert.ok(hits.slice(1).every(hit=>hit[2].ship_speed==='99%'));
+});
+
+test('support and learning links use allowlisted context without copying the URL',()=>{
+  const f=fixture();
+  f.doc.querySelector=()=>({dataset:{route:'sun-mars',view:'ride',beta:'0.99',clock:'ship',stage:'arrived'}});
+  f.start();
+  const click=(href,area)=>{
+    const event=new Event('click');
+    Object.defineProperty(event,'target',{value:{closest:()=>({href,closest:s=>s===area})}});
+    f.doc.dispatchEvent(event);
+  };
+  f.emit({name:'support_shown',placement:'prompt'});
+  click('https://buymeacoffee.com/lighttakestime','.support-card');
+  click('/time-dilation?secret=private','.arrival');
+  click('/time-dilation','.clock-guide');
+  click('/?view=ride','.td-flight');
+  const hits=f.win.dataLayer.slice(3);
+  assert.deepEqual(hits.map(h=>h[1]),['support_shown','support_clicked','time_dilation_opened','time_dilation_opened','ride_launch']);
+  assert.ok(hits.slice(0,4).every(h=>h[2].ship_speed==='99%' && h[2].journey_route==='sun-mars'));
+  assert.deepEqual(hits.slice(2).map(h=>h[2].interaction_source),['arrival','details','time_dilation']);
+  assert.ok(!JSON.stringify(hits).includes('private'));
 });
