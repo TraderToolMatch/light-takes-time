@@ -1,3 +1,4 @@
+import { flightClocks } from '../lib/relativity.mjs';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -22,7 +23,7 @@ function experience(id = 'sun-earth') {
   const instance = new Experience({});
   instance.setState = update => Object.assign(instance.state, update);
   instance.later = () => 0;
-  instance.sim = { mode: 'journey', routeId: id, elapsed: 0, prevE: 0, playing: false, pendingAt: 0, anchorE: 0, anchorW: 0, speed: 1, arrived: false, method: null, view: 'cine', speedsUsed: new Set([1]) };
+  instance.sim = { mode: 'journey', routeId: id, elapsed: 0, prevE: 0, playing: false, pendingAt: 0, anchorE: 0, anchorW: 0, speed: 1, beta: .9999, legs: [], arrived: false, method: null, view: 'cine', speedsUsed: new Set([1]) };
   instance.state = { ...instance.state, routeId: id, mode: 'journey' };
   return instance;
 }
@@ -250,4 +251,60 @@ test('starting from a scrolled homepage brings the playback controls back into v
   e.begin();
   assert.deepEqual(aligned,{block:'start',behavior:'instant'});
   assert.equal(e.sim.mode,'intro');
+});
+
+test('first person swaps controls, shares the chosen percentage and restores the pulse multiplier', () => {
+  for (const narrow of [true,false]) {
+    const e=experience();
+    e.state.narrow=narrow;
+    e.setSpeed(10);
+    e.setView('ride'); e.dipA.fn();
+    e.setCruise(.9);
+    e.setCruise(1);
+    e.setSpeed(100);
+    assert.equal(e.sim.speed,1);
+    const html=renderToStaticMarkup(e.render());
+    assert.doesNotMatch(html,/aria-label="Playback speed"/);
+    assert.match(html,/aria-pressed="true">90%/);
+    for (const label of ['50%','90%','99%','99.99%']) assert.ok(html.includes('>'+label+'<'));
+    assert.ok(html.includes('1 s on board ≈ 2.29 s on Earth'));
+    assert.equal(new URL(e.shareUrl()).searchParams.get('pct'),'90');
+    e.setView('overview'); e.dipA.fn();
+    assert.equal(e.sim.speed,10);
+    assert.equal(new URL(e.shareUrl()).searchParams.has('pct'),false);
+    assert.match(renderToStaticMarkup(e.render()),/aria-label="Playback speed"/);
+  }
+});
+
+test('speed changes preserve elapsed clocks and position, including after a rewind', t => {
+  let now=1000;
+  t.mock.method(performance,'now',()=>now);
+  const e=experience();
+  e.setView('ride'); e.dipA.fn();
+  e.setCruise(.5);
+  e.setClock('earth');
+  e.play(now);
+  now+=20000;
+  e.setCruise(.9);
+  const read=()=>flightClocks(e.sim.elapsed,e.sim.beta,e.sim.legs);
+  assert.equal(e.getElapsed(now),10);
+  assert.deepEqual(read(),flightClocks(10,.5));
+  now+=10000;
+  e.pause();
+  assert.equal(e.sim.elapsed,19);
+  const before=read();
+  assert.equal(before.earth,30);
+  assert.ok(Math.abs(before.ship-20*Math.sqrt(.75)-10*Math.sqrt(.19))<1e-9);
+  e.setCruise(.99);
+  assert.deepEqual(read(),before);
+  e.seek(5,'scrub');
+  assert.deepEqual(read(),flightClocks(5,.5));
+  e.seek(e.route().T,'skip');
+  assert.match(renderToStaticMarkup(e.render()),/VARIED SPEED/);
+  e.setCruise(.9);
+  assert.deepEqual(read(),flightClocks(e.route().T,.9));
+  assert.doesNotMatch(renderToStaticMarkup(e.render()),/VARIED SPEED/);
+  e.restart(); e.dipA.fn();
+  assert.equal(e.sim.beta,.9);
+  assert.deepEqual(read(),{earth:0,ship:0});
 });

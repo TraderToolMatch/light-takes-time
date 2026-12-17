@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 
-import { CRUISE_BETA, flightClocks, flightProgressRate } from '../lib/relativity.mjs';
+import { CRUISE_BETA, CRUISE_SPEEDS, clockRate, flightClocks, flightProgressRate } from '../lib/relativity.mjs';
 import distances from '../lib/distances.json';
 const C_KMS = distances.speed;
 const NAME = { sun: 'Sun', earth: 'Earth', moon: 'Moon', mars: 'Mars', jupiter: 'Jupiter' };
@@ -25,24 +25,35 @@ function durLong(s) { if (s < 10) return s.toFixed(2) + ' s'; const u = Math.rou
 function clk(u) { const tot = u / 10, m = Math.floor(tot / 60), s = tot - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); }
 const km = v => Math.round(v).toLocaleString('en-US') + ' km';
 
-const cruiseSpeed = (CRUISE_BETA * 100).toFixed(2) + '%';
+const percent = beta => Math.round(beta * 10000) / 100;
+const clockRatio = beta => (1 / clockRate(beta)).toFixed(2);
+
+function CruiseSpeeds({beta, choose}) {
+  return <div className="cruise-speeds" role="group" aria-label="Percentage of light speed">
+    {CRUISE_SPEEDS.map(speed => <button key={speed} type="button"
+      aria-pressed={beta === speed} onClick={() => choose(speed)}>
+      {percent(speed)}%
+    </button>)}
+  </div>;
+}
+
 function flightTime(seconds, total = seconds) {
   if (total < 1) return Math.round(seconds * 1000) + ' ms';
   if (total < 60) return seconds.toFixed(2) + ' s';
   const ticks = Math.round(seconds * 100);
   return Math.floor(ticks / 6000) + ':' + (ticks % 6000 / 100).toFixed(2).padStart(5,'0');
 }
-function flightSummary(r) {
-  const t = flightClocks(r.T);
-  const minutes = Math.floor(t.earth / 60);
-  const earth = (minutes ? minutes + ' min ' : '') + (t.earth % 60).toFixed(2) + ' s';
+function flightSummary(r, {beta, legs}) {
+  const t = flightClocks(r.T, beta, legs);
+  const minutes = Math.floor(Math.round(t.earth * 100) / 6000);
+  const earth = (minutes ? minutes + ' min ' : '') + (Math.round(t.earth * 100) % 6000 / 100).toFixed(2) + ' s';
   return flightTime(t.ship) + ' on board\n' + earth + ' on Earth';
 }
 
-function FlightClocks({elapsed, total, clock, select}) {
-  const times = flightClocks(elapsed), end = flightClocks(total);
+function FlightClocks({elapsed, total, clock, select, beta, legs}) {
+  const times = flightClocks(elapsed, beta, legs), end = flightClocks(total, beta, legs);
   return <section className="flight-timing" aria-label="Spacecraft clocks">
-    <div className="flight-heading">Ship at {cruiseSpeed} of light speed</div>
+    <div className="flight-heading">Ship at {percent(beta)}% of light speed</div>
     <div className="flight-clocks" role="group" aria-label="Choose the clock that sets the playback pace">
       {['earth','ship'].map(id => {
         const label = id === 'earth' ? 'Earth time' : 'On board';
@@ -54,6 +65,7 @@ function FlightClocks({elapsed, total, clock, select}) {
         </button>;
       })}
     </div>
+    <div className="flight-ratio" aria-live="polite">1 s on board ≈ {clockRatio(beta)} s on Earth</div>
     <small>Choose a clock to set the pace</small>
   </section>;
 }
@@ -200,7 +212,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const IVORY = '#f3ead8', GREY = '#8e92a6', GOLD = '#d9b878';
 
 export default class Experience extends React.Component {
-  state = { mode: 'hero', heroOut: false, routeId: 'sun-earth', elapsed: 0, playing: false, arrived: false, method: null, speed: 1, clock: 'ship', view: 'cine',
+  state = { mode: 'hero', heroOut: false, routeId: 'sun-earth', elapsed: 0, playing: false, arrived: false, method: null, speed: 1, clock: 'ship', beta: CRUISE_BETA, legs: [], view: 'cine',
     panel: false, sound: false, narrText: '', narrKicker: '', narrOn: false, narrow: false, reduced: false, toast: '', noGL: false, glReady: false, live: '',
     caption: false, wave: false, idle: false, hot: false, ctrlFocus: false, uiIn: false, dotGone: false };
   sectionRef = React.createRef(); stageRef = React.createRef(); dimRef = React.createRef(); navBgRef = React.createRef(); railRef = React.createRef(); navRef = React.createRef(); railThumbRef = React.createRef(); h1Ref = React.createRef(); oRef = React.createRef(); labelRef = React.createRef(); fadeRef = React.createRef();
@@ -214,7 +226,7 @@ export default class Experience extends React.Component {
     this.mounted = true;
     this.mountGeneration = (this.mountGeneration || 0) + 1;
     this.frame = this.frame.bind(this);
-    this.sim = { mode: 'hero', routeId: 'sun-earth', view: 'cine', clock: 'ship', elapsed: 0, prevE: 0, playing: false, pendingAt: 0, anchorE: 0, anchorW: 0, speed: 1, arrived: false, method: null, arriveAt: 0, speedsUsed: new Set([1]) };
+    this.sim = { mode: 'hero', routeId: 'sun-earth', view: 'cine', clock: 'ship', beta: CRUISE_BETA, legs: [], elapsed: 0, prevE: 0, playing: false, pendingAt: 0, anchorE: 0, anchorW: 0, speed: 1, arrived: false, method: null, arriveAt: 0, speedsUsed: new Set([1]) };
     this.lastSync = 0; this.lastNarrAt = -1e9; this.visible = true; this.lastActive = performance.now();
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)'); this.mq = mq;
     this.onMq = () => { this.setState({ reduced: mq.matches }); this.eng && this.eng.setReduced(mq.matches); };
@@ -233,7 +245,9 @@ export default class Experience extends React.Component {
     try { const q = new URLSearchParams(location.search).get('route'); if (q && ROUTES.some(r => r.id === q)) initial = q; } catch (e) {}
     if (new URLSearchParams(location.search).get('view') === 'ride') {
       this.sim.view = 'ride';
-      this.setState({view:'ride'});
+      const requested = Number(new URLSearchParams(location.search).get('pct'));
+      this.sim.beta = CRUISE_SPEEDS.find(v => percent(v) === requested) ?? CRUISE_BETA;
+      this.setState({view:'ride', beta:this.sim.beta});
     }
     if (initial) this.enterDirect(initial);
     else if (this.sim.view === 'ride') this.begin('ride');
@@ -354,7 +368,7 @@ export default class Experience extends React.Component {
     a.onfinish = () => { ph.style.opacity = '0'; };
   }
   toJourneyWorld(cut) {
-    const s = this.sim; s.routeId = 'sun-earth'; s.elapsed = 0; s.prevE = 0; s.started = false; s.sought = false; s.arrived = false; s.method = null;
+    const s = this.sim; s.routeId = 'sun-earth'; s.elapsed = 0; s.legs = []; s.prevE = 0; s.started = false; s.sought = false; s.arrived = false; s.method = null;
     this.moments = buildMoments(this.route()).concat(minuteFacts(this.route())).sort((a, b) => a.at - b.at); this.nq = [];
     if (this.eng) { this.eng.setIntro(0); this.eng.setMode('journey'); this.eng.setRoute(this.route()); this.eng.setView(s.view); if (cut || s.view === 'ride') this.eng.cut(); else this.eng.establish(); }
   }
@@ -369,13 +383,13 @@ export default class Experience extends React.Component {
     this.emit('home_clicked');
     const reset = () => {
       const s = this.sim;
-      Object.assign(s, { mode: 'hero', routeId: 'sun-earth', clock: 'ship', speed: 1, elapsed: 0, prevE: 0, playing: false, pendingAt: 0, arrived: false, method: null });
+      Object.assign(s, { mode: 'hero', routeId: 'sun-earth', clock: 'ship', beta: CRUISE_BETA, legs: [], speed: 1, elapsed: 0, prevE: 0, playing: false, pendingAt: 0, arrived: false, method: null });
       s.speedsUsed = new Set([s.speed]); this.introT0 = 0; this.introSwitched = false; this.moments = []; this.nq = [];
       clearTimeout(this.narrTimer); clearTimeout(this.capTimer);
       if (this.eng) { this.eng.setMode('hero'); this.eng.setIntro(0); this.eng.cut(); }
       window.scrollTo({ top: 0, behavior: 'auto' });
-      this.setState({ mode: 'hero', clock: 'ship', speed: 1, heroOut: false, dotGone: false, hot: false, uiIn: false, caption: false, panel: false, narrOn: false, idle: false, elapsed: 0, playing: false, arrived: false, method: null, routeId: 'sun-earth', live: 'Back at the beginning.' });
-      try { if (/^https?:/.test(location.protocol)) { const u = new URL(location.href); u.searchParams.delete('route'); u.searchParams.delete('view'); history.replaceState(history.state, '', u.toString()); } } catch (e) {}
+      this.setState({ mode: 'hero', clock: 'ship', beta: CRUISE_BETA, legs: [], speed: 1, heroOut: false, dotGone: false, hot: false, uiIn: false, caption: false, panel: false, narrOn: false, idle: false, elapsed: 0, playing: false, arrived: false, method: null, routeId: 'sun-earth', live: 'Back at the beginning.' });
+      try { if (/^https?:/.test(location.protocol)) { const u = new URL(location.href); u.searchParams.delete('route'); u.searchParams.delete('view'); u.searchParams.delete('pct'); history.replaceState(history.state, '', u.toString()); } } catch (e) {}
     };
     const inHero = this.sim.mode === 'hero';
     if (y < 4) { if (!inHero) this.dip(reset, 380, 900); return; }
@@ -404,8 +418,8 @@ export default class Experience extends React.Component {
     const s = this.sim;
     if (!s.playing) return s.elapsed;
     // Keep progress in light-seconds so changing perspective never changes position.
-    const rate = s.view === 'ride' ? flightProgressRate(s.clock) : 1;
-    return Math.min(this.route().T, s.anchorE + Math.max(0, now - s.anchorW) / 1000 * s.speed * rate);
+    const rate = s.view === 'ride' ? flightProgressRate(s.clock, s.beta) : s.speed;
+    return Math.min(this.route().T, s.anchorE + Math.max(0, now - s.anchorW) / 1000 * rate);
   }
   reanchor() {
     const s = this.sim;
@@ -413,6 +427,22 @@ export default class Experience extends React.Component {
     const now = performance.now();
     s.elapsed = s.anchorE = this.getElapsed(now);
     s.anchorW = now;
+  }
+  setCruise(beta) {
+    const s = this.sim;
+    if (s.view !== 'ride' || !CRUISE_SPEEDS.includes(beta) || s.beta === beta) return;
+    this.reanchor();
+    if (s.arrived) {
+      // After arrival the presets compare whole trips from departure.
+      s.legs = [];
+    } else if (s.elapsed > (s.legs.at(-1)?.end ?? 0)) {
+      s.legs = [...s.legs, { end:s.elapsed, beta:s.beta }];
+    }
+    s.beta = beta;
+    if (s.arrived) this.setState({live:flightSummary(this.route(), s)});
+    this.updateJourneyUrl();
+    this.poke();
+    this.sync(true);
   }
   setClock(clock) {
     const s = this.sim;
@@ -443,6 +473,12 @@ export default class Experience extends React.Component {
     const s = this.sim, r = this.route(), now = performance.now();
     s.sought = true;
     s.elapsed = clamp(e, 0, r.T); s.prevE = s.elapsed; this.nq = [];
+    // A rewind discards the speed history beyond the new position.
+    if (s.legs.length && s.elapsed < s.legs.at(-1).end) {
+      const i = s.legs.findIndex(leg => leg.end >= s.elapsed);
+      const clipped = { ...s.legs[i], end:s.elapsed };
+      s.legs = s.elapsed ? [...s.legs.slice(0, i), clipped] : [];
+    }
     if (s.playing) { s.anchorE = s.elapsed; s.anchorW = now; }
     if (s.elapsed >= r.T) { if (!s.arrived) this.arrive(method); s.playing = false; }
     else if (s.arrived) { s.arrived = false; s.method = null; }
@@ -453,27 +489,27 @@ export default class Experience extends React.Component {
     clearTimeout(this.narrTimer);
     this.emit('arrival_reached', { method: s.sought && method === 'natural' ? 'scrub' : method });
     if (method === 'natural') this.chime();
-    this.setState({ narrOn: false, idle: false, live: 'Arrived at ' + this.route().toName + '. ' + (s.view === 'ride' ? flightSummary(this.route()) : ARRIVAL[s.routeId]) });
+    this.setState({ narrOn: false, idle: false, live: 'Arrived at ' + this.route().toName + '. ' + (s.view === 'ride' ? flightSummary(this.route(), s) : ARRIVAL[s.routeId]) });
   }
   restart() {
     this.emit('journey_restarted');
-    this.dip(() => { const s = this.sim; s.elapsed = 0; s.prevE = 0; s.started = false; s.sought = false; s.arrived = false; s.method = null; s.playing = false; this.eng && this.eng.cut(); s.pendingAt = performance.now() + (this.state.reduced ? 200 : 650); this.nq = []; this.setState({ narrOn: false, live: '' }); this.sync(true); });
+    this.dip(() => { const s = this.sim; s.elapsed = 0; s.legs = []; s.prevE = 0; s.started = false; s.sought = false; s.arrived = false; s.method = null; s.playing = false; this.eng && this.eng.cut(); s.pendingAt = performance.now() + (this.state.reduced ? 200 : 650); this.nq = []; this.setState({ narrOn: false, live: '' }); this.sync(true); });
   }
   selectRoute(id) {
     const prev = this.sim.routeId;
     this.setState({ panel: false });
     this.dip(() => {
-      const s = this.sim; s.routeId = id; s.elapsed = 0; s.prevE = 0; s.started = false; s.sought = false; s.playing = false; s.arrived = false; s.method = null;
+      const s = this.sim; s.routeId = id; s.elapsed = 0; s.legs = []; s.prevE = 0; s.started = false; s.sought = false; s.playing = false; s.arrived = false; s.method = null;
       this.moments = buildMoments(this.route()).concat(minuteFacts(this.route())).sort((a, b) => a.at - b.at); this.nq = [];
       if (this.eng) { this.eng.setRoute(this.route()); this.eng.cut(); }
       s.pendingAt = performance.now() + (this.state.reduced ? 300 : 900);
       clearTimeout(this.narrTimer); this.setState({ narrOn: false, live: '' }); this.flashCaption();
-      try { if (/^https?:/.test(location.protocol)) { const u = new URL(location.href); u.searchParams.set('route', id); if(s.view === 'ride') u.searchParams.set('view','ride'); history.replaceState(history.state, '', u.toString()); } } catch (e) {}
+      this.updateJourneyUrl();
       this.emit('route_changed', { from: prev, to: id }); this.sync(true);
     }, 300, 650);
   }
   setSpeed(v) {
-    const s = this.sim; if (v === s.speed) return;
+    const s = this.sim; if (s.view === 'ride' || v === s.speed) return;
     this.reanchor();
     if (s.playing) s.speedsUsed.add(v);
     s.speed = v; this.emit('playback_speed_changed', { speed: v }); this.sync(true);
@@ -486,7 +522,7 @@ export default class Experience extends React.Component {
       this.reanchor();
       const s = this.sim;
       if (v === 'ride') {
-        // At the ship's pace even a 1× trip to Earth takes only seven seconds.
+        // Playback multipliers only apply to the light pulse.
         s.previousSpeed = s.speed;
         s.speed = 1;
         s.clock = 'ship';
@@ -496,15 +532,10 @@ export default class Experience extends React.Component {
       this.nq = [];
       s.prevE = s.elapsed;
       s.view = v;
-      if (s.arrived) this.setState({live:v === 'ride' ? flightSummary(this.route()) : ARRIVAL[s.routeId]});
+      if (s.arrived) this.setState({live:v === 'ride' ? flightSummary(this.route(), s) : ARRIVAL[s.routeId]});
       this.emit('view_changed');
       this.flashCaption();
-      try {
-        const u = new URL(location.href);
-        if (v === 'ride') u.searchParams.set('view','ride'); else u.searchParams.delete('view');
-        u.searchParams.set('route',this.sim.routeId);
-        history.replaceState(history.state,'',u.toString());
-      } catch {}
+      this.updateJourneyUrl();
       if (this.eng) { this.eng.setView(v); this.eng.cut(); }
       this.sync(true);
     }, 240, 480);
@@ -540,8 +571,8 @@ export default class Experience extends React.Component {
     const s = this.sim, now = performance.now();
     if (!force && now - this.lastSync < (s.view === 'ride' ? 50 : 100)) return; this.lastSync = now;
     const st = this.state, playing = s.playing || !!s.pendingAt;
-    if (st.elapsed !== s.elapsed || st.playing !== playing || st.arrived !== s.arrived || st.routeId !== s.routeId || st.speed !== s.speed || st.clock !== s.clock || st.view !== s.view || st.method !== s.method)
-      this.setState({ elapsed: s.elapsed, playing, arrived: s.arrived, routeId: s.routeId, speed: s.speed, clock: s.clock, view: s.view, method: s.method });
+    if (st.elapsed !== s.elapsed || st.playing !== playing || st.arrived !== s.arrived || st.routeId !== s.routeId || st.speed !== s.speed || st.clock !== s.clock || st.beta !== s.beta || st.legs !== s.legs || st.view !== s.view || st.method !== s.method)
+      this.setState({ elapsed: s.elapsed, playing, arrived: s.arrived, routeId: s.routeId, speed: s.speed, clock: s.clock, beta: s.beta, legs: s.legs, view: s.view, method: s.method });
   }
   frame(now) {
     if (!this.mounted || document.hidden) return;
@@ -562,7 +593,7 @@ export default class Experience extends React.Component {
     this.updateDepth(now, y);
     if (this.eng) {
       const s = this.sim, r = this.route();
-      try { this.eng.frame(now, { playing: s.playing, throttled: interval > 20, p: s.mode === 'journey' || this.introSwitched ? s.elapsed / r.T : 0, arrived: s.arrived, method: s.method, arriveAt: s.arriveAt }); }
+      try { this.eng.frame(now, { playing: s.playing, beta: s.beta, throttled: interval > 20, p: s.mode === 'journey' || this.introSwitched ? s.elapsed / r.T : 0, arrived: s.arrived, method: s.method, arriveAt: s.arriveAt }); }
       catch (err) { if (!this.frameErr) { this.frameErr = true; console.error('Scene frame error', err); this.useFallback(); } }
       if (!this.state.narrow && y < this.stageHeight) this.applyMask();
     }
@@ -754,10 +785,24 @@ export default class Experience extends React.Component {
     });
   }
   showToast(msg) { clearTimeout(this.toastTimer); this.setState({ toast: msg }); this.toastTimer = this.later(() => this.setState({ toast: '' }), 3200); }
+  journeyUrl(u) {
+    const {routeId, view, beta} = this.sim;
+    u.searchParams.set('route', routeId);
+    if (view === 'ride') u.searchParams.set('view','ride');
+    else u.searchParams.delete('view');
+    if (view === 'ride' && beta !== CRUISE_BETA) u.searchParams.set('pct', percent(beta));
+    else u.searchParams.delete('pct');
+    return u.toString();
+  }
+  updateJourneyUrl() {
+    try {
+      history.replaceState(history.state, '', this.journeyUrl(new URL(location.href)));
+    } catch {}
+  }
   shareUrl() {
-    const id = this.sim.routeId;
-    try { if (/^https?:/.test(location.protocol)) { const u = new URL(location.href); u.hash = ''; u.search = ''; u.searchParams.set('route', id); if (this.sim.view === 'ride') u.searchParams.set('view','ride'); return u.toString(); } } catch (e) {}
-    return 'https://lighttakestime.com/?route=' + id + (this.sim.view === 'ride' ? '&view=ride' : '');
+    const origin = typeof location !== 'undefined' && /^https?:/.test(location.protocol)
+      ? location.origin : 'https://lighttakestime.com';
+    return this.journeyUrl(new URL('/', origin));
   }
   scrubTo(clientX) {
     const el = this.trackRef.current; if (!el) return; const rc = el.getBoundingClientRect();
@@ -771,11 +816,11 @@ export default class Experience extends React.Component {
     else { const TU = Math.round(T * 10), eU = done ? TU : Math.floor(e * 10 + 1e-6); elapsedText = clk(eU); remainingText = clk(TU - eU); }
     const riding = st.view === 'ride', clock = st.clock || 'ship';
     const pace = clock === 'earth' ? 'Earth' : 'On board';
-    const travelDuration = route => riding ? flightTime(flightClocks(route.T)[clock]) : durShort(route.T);
+    const travelDuration = route => riding ? flightTime(flightClocks(route.T, st.beta)[clock]) : durShort(route.T);
     if (riding) {
-      const total = flightClocks(T)[clock];
-      elapsedText = flightTime(flightClocks(e)[clock],total);
-      remainingText = flightTime(flightClocks(T-e)[clock],total);
+      const total = flightClocks(T, st.beta, st.legs)[clock];
+      elapsedText = flightTime(flightClocks(e, st.beta, st.legs)[clock],total);
+      remainingText = flightTime(flightClocks(T-e, st.beta)[clock],total);
     }
     const kmDone = done ? r.km : r.km * frac;
     const wide = !st.narrow, sp = st.speed;
@@ -801,7 +846,7 @@ export default class Experience extends React.Component {
       originUpper: r.fromName.toUpperCase(), destUpper: r.toName.toUpperCase(),
       narrText: st.narrText, narrKicker: st.narrKicker, hasKicker: !!st.narrKicker, narrOpacity: st.narrOn && !st.arrived ? 1 : 0,
       narrTop: wide ? 'clamp(156px, 27vh, 250px)' : 'calc(max(30px, env(safe-area-inset-top)) + 104px)', narrFont: wide ? 'clamp(18px, 1.7vw, 22px)' : '17px',
-      showArrival: st.arrived && journey, arrivalText: riding ? flightSummary(r) : ARRIVAL[r.id], arrivalHow,
+      showArrival: st.arrived && journey, arrivalText: riding ? flightSummary(r, st) : ARRIVAL[r.id], arrivalHow,
       arrTop: wide ? '50%' : 'auto', arrBottom: wide ? 'auto' : 'calc(150px + env(safe-area-inset-bottom))', arrTransform: wide ? 'translateY(-42%)' : 'none',
       arrGap: wide ? '16px' : '10px', arrPad: wide ? '0' : '56px 24px 4px', arrMargin: wide ? '0' : '0 -24px',
       otherRoutes: ROUTES.filter(o => o.id !== r.id).map(o => ({ label: o.label, time: travelDuration(o), onSelect: pick(o.id) })),
@@ -813,7 +858,7 @@ export default class Experience extends React.Component {
       routeNote: r.note,
       scaleNote: st.view === 'ride' ? 'First person uses a compressed distance scale so you can see your destination grow.' : r.trueScale ? 'Earth, the Moon and the distance between them are modelled to scale; perspective makes the nearer body look larger. Only the pulse is enlarged.' : 'Cinematic view: illustrative. Distance behind and ahead of the pulse is compressed and the bodies are enlarged so they stay visible. Overview: distance along the route is uniform; body sizes are still enlarged.',
       elapsedText, remainingText, distanceDone: km(kmDone), distanceLeft: km(r.km - kmDone), distanceTotal: km(r.km), travelTimeLong: durLong(T),
-      speedShort: riding ? sp + '× ' + pace.toUpperCase() : sp === 1 ? 'REAL TIME' : sp + '× ACCELERATED', speedLong: riding ? sp + '× · ' + pace : sp === 1 ? 'Real time (1×)' : sp + '× accelerated', speedColor: sp === 1 ? GREY : GOLD,
+      speedShort: riding ? pace.toUpperCase() : sp === 1 ? 'REAL TIME' : sp + '× ACCELERATED', speedLong: riding ? percent(st.beta) + '% c · ' + pace : sp === 1 ? 'Real time (1×)' : sp + '× accelerated', speedColor: sp === 1 ? GREY : GOLD,
       sp1Aria: sp === 1 ? 'true' : 'false', sp10Aria: sp === 10 ? 'true' : 'false', sp100Aria: sp === 100 ? 'true' : 'false',
       sp1Color: spC(1), sp10Color: spC(10), sp100Color: spC(100), sp1Line: spL(1), sp10Line: spL(10), sp100Line: spL(100),
       setSpeed1: () => this.setSpeed(1), setSpeed10: () => this.setSpeed(10), setSpeed100: () => this.setSpeed(100),
@@ -825,7 +870,7 @@ export default class Experience extends React.Component {
       togglePlay: () => this.togglePlay(), restart: () => this.restart(),
       jump: () => this.seek(T, 'skip'), arrived: st.arrived, jumpOpacity: st.arrived ? 0.4 : 1,
       pctInt: Math.round(frac * 100), pctCss: (frac * 100).toFixed(3) + '%',
-      progressText: (riding ? pace + ' ' : '') + elapsedText + ' of ' + (riding ? travelDuration(r) : durLong(T)) + ', ' + km(kmDone) + ' travelled',
+      progressText: (riding ? pace + ' ' : '') + elapsedText + ' of ' + (riding ? flightTime(flightClocks(T, st.beta, st.legs)[clock]) : durLong(T)) + ', ' + km(kmDone) + ' travelled',
       onTrackDown: ev => { const el = ev.currentTarget; try { el.setPointerCapture(ev.pointerId); } catch (x) {} this.scrubbing = true; this.wasPlaying = this.sim.playing || !!this.sim.pendingAt; if (this.wasPlaying) this.pause(); this.scrubTo(ev.clientX); },
       onTrackMove: ev => { if (this.scrubbing) this.scrubTo(ev.clientX); },
       onTrackUp: () => { if (!this.scrubbing) return; this.scrubbing = false; this.emit('timeline_scrubbed'); if (this.wasPlaying && !this.sim.arrived) this.play(); },
@@ -895,7 +940,7 @@ export default class Experience extends React.Component {
 
   <div style={{"position": "absolute", "zIndex": "6", "top": "max(30px, env(safe-area-inset-top))", "left": "max(24px, 4.6vw)", "right": "24px", "display": "flex", "flexDirection": "column", "gap": "18px", "pointerEvents": "none"}}>
     <div aria-hidden={"true"} style={{"height": "30px"}}></div>
-    {isJourney && riding && !arrived && !panel && <FlightClocks elapsed={this.state.elapsed}
+    {isJourney && riding && !arrived && !panel && <FlightClocks elapsed={this.state.elapsed} beta={this.state.beta} legs={this.state.legs}
       total={routeById(this.state.routeId).T} clock={this.state.clock} select={id=>this.setClock(id)} />}
     {isJourney && !riding && <>
       <div className="route-caption" style={{"display": "flex", "flexDirection": "column", "gap": "6px", "opacity": captionOpacity, "transition": "opacity 1.4s ease"}}>
@@ -945,7 +990,7 @@ export default class Experience extends React.Component {
 
     {showArrival && <>
       <div className={riding ? "arrival ship-arrival" : "arrival"} style={{"position": "absolute", "zIndex": "6", "left": "max(24px, 5vw)", "right": "24px", "top": arrTop, "bottom": arrBottom, "transform": arrTransform, "maxWidth": "410px", "display": "flex", "flexDirection": "column", "gap": arrGap, "padding": arrPad, "margin": arrMargin}}>
-        <span style={{"fontSize": "11px", "letterSpacing": "0.3em", "color": "#d9b878"}}>{"ARRIVED · "}{destUpper}{riding && " · " + cruiseSpeed + " c"}</span>
+        <span style={{"fontSize": "11px", "letterSpacing": "0.3em", "color": "#d9b878"}}>{"ARRIVED · "}{destUpper}{riding && (this.state.legs.some(leg => leg.beta !== this.state.beta) ? " · VARIED SPEED" : " · " + percent(this.state.beta) + "% c")}</span>
         <p style={{"margin": "0", "fontSize": "clamp(20px, 2.1vw, 28px)", "fontWeight": "300", "lineHeight": "1.3", "letterSpacing": "-0.015em", "color": "#f6efe2", "textWrap": "pretty"}}>{arrivalText}</p>
         <div style={{"display": "flex", "flexWrap": "wrap", "gap": "4px 18px", "fontSize": "13px", "color": "var(--color-neutral-300)", "fontVariantNumeric": "tabular-nums"}}>
           <span>{distanceTotal}</span>
@@ -955,7 +1000,6 @@ export default class Experience extends React.Component {
         {riding && <button type="button" className="clock-replay" onClick={() => {
           this.sectionRef.current?.scrollIntoView({block:'start', behavior:'instant'});
           this.setClock(this.state.clock === 'earth' ? 'ship' : 'earth');
-          this.setSpeed(1);
           this.restart();
         }}>{this.state.clock === 'earth' ? 'Replay in onboard time' : 'Replay in Earth time'}</button>}
         {isNarrow && !riding && <>
@@ -1023,8 +1067,8 @@ export default class Experience extends React.Component {
 
             <div className="clock-guide">
               <strong>How fast is your clock?</strong>
-              <p>At {cruiseSpeed} of light speed, one second on board spans about 71 seconds in Earth’s frame. Your watch ticks normally. You measure a shorter distance to your destination.</p>
-              <p>We treat Earth and both endpoints as stationary and ignore gravity and acceleration. First person follows the ship. Cinematic and Overview follow light itself.</p>
+              <p>At {percent(this.state.beta)}% of light speed, one second on board spans about {clockRatio(this.state.beta)} seconds in Earth’s frame. Your watch ticks normally. You measure a shorter distance to your destination.</p>
+              <p>Change speed in flight and both clocks keep the time already elapsed. After arrival, choose another speed to compare the whole trip. We treat both endpoints as stationary in the Earth frame and ignore gravity and acceleration.</p>
               <a href="/time-dilation">Explore time dilation ↗</a>
             </div>
             <dl style={{"margin": "0", "display": "grid", "gridTemplateColumns": "auto minmax(0, 1fr)", "gap": "7px 18px", "fontVariantNumeric": "tabular-nums"}}>
@@ -1079,11 +1123,13 @@ export default class Experience extends React.Component {
               <span style={{"fontSize": "14px", "color": "#f3ead8", "fontVariantNumeric": "tabular-nums"}}>{remainingText}{" left"}</span>
               <span style={{"fontSize": "11px", "letterSpacing": "0.06em", "color": speedColor}}>{speedShort}</span>
             </div>
-            <div role={"radiogroup"} aria-label={"Playback speed"} style={{"flex": "none", "display": "flex", "gap": "2px"}}>
-              <button type={"button"} role={"radio"} aria-checked={sp1Aria} onClick={setSpeed1} style={{"minWidth": "40px", "height": "40px", "padding": "0 8px", "border": "0", "borderRadius": "8px", "background": "transparent", "color": sp1Color, "boxShadow": "inset 0 -1px 0 " + (sp1Line), "fontFamily": "var(--font-body)", "fontSize": "13px", "fontVariantNumeric": "tabular-nums", "cursor": "pointer"}} className="ltt-hover-12">{"1×"}</button>
-              <button type={"button"} role={"radio"} aria-checked={sp10Aria} onClick={setSpeed10} style={{"minWidth": "40px", "height": "40px", "padding": "0 8px", "border": "0", "borderRadius": "8px", "background": "transparent", "color": sp10Color, "boxShadow": "inset 0 -1px 0 " + (sp10Line), "fontFamily": "var(--font-body)", "fontSize": "13px", "fontVariantNumeric": "tabular-nums", "cursor": "pointer"}} className="ltt-hover-13">{"10×"}</button>
-              <button type={"button"} role={"radio"} aria-checked={sp100Aria} onClick={setSpeed100} style={{"minWidth": "40px", "height": "40px", "padding": "0 8px", "border": "0", "borderRadius": "8px", "background": "transparent", "color": sp100Color, "boxShadow": "inset 0 -1px 0 " + (sp100Line), "fontFamily": "var(--font-body)", "fontSize": "13px", "fontVariantNumeric": "tabular-nums", "cursor": "pointer"}} className="ltt-hover-14">{"100×"}</button>
-            </div>
+            {riding ? <CruiseSpeeds beta={this.state.beta} choose={v=>this.setCruise(v)} /> : (
+              <div role={"radiogroup"} aria-label={"Playback speed"} style={{"flex": "none", "display": "flex", "gap": "2px"}}>
+                <button type={"button"} role={"radio"} aria-checked={sp1Aria} onClick={setSpeed1} style={{"minWidth": "40px", "height": "40px", "padding": "0 8px", "border": "0", "borderRadius": "8px", "background": "transparent", "color": sp1Color, "boxShadow": "inset 0 -1px 0 " + (sp1Line), "fontFamily": "var(--font-body)", "fontSize": "13px", "fontVariantNumeric": "tabular-nums", "cursor": "pointer"}} className="ltt-hover-12">{"1×"}</button>
+                <button type={"button"} role={"radio"} aria-checked={sp10Aria} onClick={setSpeed10} style={{"minWidth": "40px", "height": "40px", "padding": "0 8px", "border": "0", "borderRadius": "8px", "background": "transparent", "color": sp10Color, "boxShadow": "inset 0 -1px 0 " + (sp10Line), "fontFamily": "var(--font-body)", "fontSize": "13px", "fontVariantNumeric": "tabular-nums", "cursor": "pointer"}} className="ltt-hover-13">{"10×"}</button>
+                <button type={"button"} role={"radio"} aria-checked={sp100Aria} onClick={setSpeed100} style={{"minWidth": "40px", "height": "40px", "padding": "0 8px", "border": "0", "borderRadius": "8px", "background": "transparent", "color": sp100Color, "boxShadow": "inset 0 -1px 0 " + (sp100Line), "fontFamily": "var(--font-body)", "fontSize": "13px", "fontVariantNumeric": "tabular-nums", "cursor": "pointer"}} className="ltt-hover-14">{"100×"}</button>
+              </div>
+            )}
             <button type={"button"} data-panel={"1"} onClick={togglePanel} aria-expanded={panelAria} style={{"flex": "none", "display": "flex", "alignItems": "center", "gap": "8px", "minHeight": "44px", "padding": "0 14px", "border": "0", "borderRadius": "22px", "background": "rgba(239,231,214,0.06)", "color": "#efe7d6", "fontFamily": "var(--font-body)", "fontSize": "13px", "cursor": "pointer"}} className="ltt-hover-15">
               <svg width={"15"} height={"15"} viewBox={"0 0 256 256"} fill={"none"} stroke={"currentColor"} strokeWidth={"16"} strokeLinecap={"round"} aria-hidden={"true"}><line x1={"40"} y1={"88"} x2={"216"} y2={"88"}></line><line x1={"40"} y1={"168"} x2={"216"} y2={"168"}></line><circle cx={"96"} cy={"88"} r={"16"} fill={"#0b0c12"}></circle><circle cx={"168"} cy={"168"} r={"16"} fill={"#0b0c12"}></circle></svg>
               <span>{"Journey details"}</span>
@@ -1102,16 +1148,18 @@ export default class Experience extends React.Component {
               <div style={{"position": "absolute", "left": "0", "top": "15px", "height": "2px", "width": pctCss, "background": "linear-gradient(to right, rgba(217,184,120,0.25), rgba(240,214,164,0.9))"}}></div>
               <div style={{"position": "absolute", "top": "11px", "left": pctCss, "width": "10px", "height": "10px", "marginLeft": "-5px", "borderRadius": "50%", "background": "#fff3dc", "boxShadow": "0 0 10px 3px rgba(255,200,130,0.4)"}}></div>
             </div>
-            <div style={{"display": "flex", "alignItems": "center", "gap": "8px"}}>
+            <div className={riding ? "cruise-row" : undefined} style={{"display": "flex", "alignItems": "center", "gap": "8px"}}>
               <button type={"button"} onClick={togglePlay} aria-label={playLabel} style={{"flex": "none", "width": "48px", "height": "48px", "display": "grid", "placeItems": "center", "border": "0", "borderRadius": "50%", "background": "rgba(239,231,214,0.08)", "color": "#f6efe2", "cursor": "pointer"}}>
                 {playingUi && <><svg width={"16"} height={"16"} viewBox={"0 0 256 256"} fill={"currentColor"} aria-hidden={"true"}><rect x={"60"} y={"40"} width={"44"} height={"176"} rx={"10"}></rect><rect x={"152"} y={"40"} width={"44"} height={"176"} rx={"10"}></rect></svg></>}
                 {pausedUi && <><svg width={"16"} height={"16"} viewBox={"0 0 256 256"} fill={"currentColor"} aria-hidden={"true"}><path d={"M80 42.5c0-9.4 10.3-15.2 18.3-10.3l136 85.5c7.5 4.7 7.5 15.6 0 20.3l-136 85.5C90.3 228.4 80 222.6 80 213.2Z"}></path></svg></>}
               </button>
-              <div role={"radiogroup"} aria-label={"Playback speed"} style={{"display": "flex", "gap": "2px"}}>
-                <button type={"button"} role={"radio"} aria-checked={sp1Aria} onClick={setSpeed1} style={{"minWidth": "46px", "height": "46px", "border": "0", "borderRadius": "10px", "background": "transparent", "color": sp1Color, "boxShadow": "inset 0 -1px 0 " + (sp1Line), "fontFamily": "var(--font-body)", "fontSize": "14px", "cursor": "pointer"}}>{"1×"}</button>
-                <button type={"button"} role={"radio"} aria-checked={sp10Aria} onClick={setSpeed10} style={{"minWidth": "46px", "height": "46px", "border": "0", "borderRadius": "10px", "background": "transparent", "color": sp10Color, "boxShadow": "inset 0 -1px 0 " + (sp10Line), "fontFamily": "var(--font-body)", "fontSize": "14px", "cursor": "pointer"}}>{"10×"}</button>
-                <button type={"button"} role={"radio"} aria-checked={sp100Aria} onClick={setSpeed100} style={{"minWidth": "46px", "height": "46px", "border": "0", "borderRadius": "10px", "background": "transparent", "color": sp100Color, "boxShadow": "inset 0 -1px 0 " + (sp100Line), "fontFamily": "var(--font-body)", "fontSize": "14px", "cursor": "pointer"}}>{"100×"}</button>
-              </div>
+              {riding ? <CruiseSpeeds beta={this.state.beta} choose={v=>this.setCruise(v)} /> : (
+                <div role={"radiogroup"} aria-label={"Playback speed"} style={{"display": "flex", "gap": "2px"}}>
+                  <button type={"button"} role={"radio"} aria-checked={sp1Aria} onClick={setSpeed1} style={{"minWidth": "46px", "height": "46px", "border": "0", "borderRadius": "10px", "background": "transparent", "color": sp1Color, "boxShadow": "inset 0 -1px 0 " + (sp1Line), "fontFamily": "var(--font-body)", "fontSize": "14px", "cursor": "pointer"}}>{"1×"}</button>
+                  <button type={"button"} role={"radio"} aria-checked={sp10Aria} onClick={setSpeed10} style={{"minWidth": "46px", "height": "46px", "border": "0", "borderRadius": "10px", "background": "transparent", "color": sp10Color, "boxShadow": "inset 0 -1px 0 " + (sp10Line), "fontFamily": "var(--font-body)", "fontSize": "14px", "cursor": "pointer"}}>{"10×"}</button>
+                  <button type={"button"} role={"radio"} aria-checked={sp100Aria} onClick={setSpeed100} style={{"minWidth": "46px", "height": "46px", "border": "0", "borderRadius": "10px", "background": "transparent", "color": sp100Color, "boxShadow": "inset 0 -1px 0 " + (sp100Line), "fontFamily": "var(--font-body)", "fontSize": "14px", "cursor": "pointer"}}>{"100×"}</button>
+                </div>
+              )}
               <button type={"button"} data-panel={"1"} onClick={togglePanel} aria-expanded={panelAria} aria-label={"Journey details"} style={{"marginLeft": "auto", "flex": "none", "display": "flex", "alignItems": "center", "gap": "8px", "height": "46px", "padding": "0 14px", "border": "0", "borderRadius": "23px", "background": "rgba(239,231,214,0.06)", "color": "#efe7d6", "fontFamily": "var(--font-body)", "fontSize": "13px", "cursor": "pointer"}}>
                 <svg width={"15"} height={"15"} viewBox={"0 0 256 256"} fill={"none"} stroke={"currentColor"} strokeWidth={"16"} strokeLinecap={"round"} aria-hidden={"true"}><line x1={"40"} y1={"88"} x2={"216"} y2={"88"}></line><line x1={"40"} y1={"168"} x2={"216"} y2={"168"}></line><circle cx={"96"} cy={"88"} r={"16"} fill={"#0b0c12"}></circle><circle cx={"168"} cy={"168"} r={"16"} fill={"#0b0c12"}></circle></svg>
                 <span>{"Details"}</span>
@@ -1198,8 +1246,8 @@ export default class Experience extends React.Component {
       <ul style={{"margin": "0", "paddingLeft": "18px", "display": "flex", "flexDirection": "column", "gap": "10px", "fontSize": "14.5px", "lineHeight": "1.6", "color": "var(--color-neutral-300)"}}>
         <li>{"Travel time is distance divided by 299,792.458 km/s. Playback follows the clock, not the frame rate, so a slow device shows the same timing as a fast one."}</li>
         <li>{"Distances are representative averages (orbital semi-major axes). They are not today’s positions, and the planets are not lined up: each route is a separate, illustrative journey."}</li>
-        <li>{"Accelerated playback is always labelled. At 1× the pulse moves in real time. In first person, 1× follows the clock you select. The short camera move after “Begin the journey” is a transition; the journey clock starts at departure."}</li>
-        <li>{"First person models a ship moving at 99.99% of light speed. We divide the distance by the ship’s speed for Earth time, then multiply by √(1 − v²/c²) for onboard time. We magnify the sky to show relativistic aberration. The light trails illustrate motion."}</li>
+        <li>{"Accelerated playback is always labelled. At 1× the pulse moves in real time. In first person, choose which clock runs in real time. The short camera move after “Begin the journey” is a transition; the journey clock starts at departure."}</li>
+        <li>{"In first person, choose a speed from 50% to 99.99% of light speed. For each leg we divide distance by ship speed to get Earth time, then multiply by √(1 − v²/c²) for onboard time. Each clock adds up its times across all legs. We magnify the sky to show relativistic aberration. The light trails illustrate motion."}</li>
         <li>{"Surfaces use Solar System Scope textures based on NASA imagery. Parts of the Earth map are filled with similar invented terrain, so treat the surfaces as faithful impressions rather than maps."}</li>
         <li>{"During longer journeys a short fact appears for every minute of light travel. They describe the destination and light itself; dates and figures come from NASA mission and fact-sheet pages."}</li>
         <li>{"Ambient sound is off until you switch it on. It is synthesised in your browser; no recordings are used."}</li>

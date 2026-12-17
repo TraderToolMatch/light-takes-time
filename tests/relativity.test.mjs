@@ -1,3 +1,4 @@
+import { flightClocks, flightProgressRate, CRUISE_SPEEDS } from '../lib/relativity.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apparentAngle, clockRate, compareClocks, MAX_BETA } from '../lib/relativity.mjs';
@@ -31,4 +32,15 @@ test('increasing speed reduces elapsed ship time and forward angles',()=>{
     angle=apparentAngle(Math.PI/2,b);
   }
   assert.ok(rate>0 && angle>0);
+});
+
+test('each selectable speed gives consistent Earth and proper time in either playback clock', () => {
+  for (const beta of CRUISE_SPEEDS) {
+    const times = flightClocks(100, beta);
+    assert.ok(Math.abs(times.earth - 100 / beta) < 1e-10);
+    assert.ok(Math.abs(times.ship - times.earth * Math.sqrt(1 - beta**2)) < 1e-10);
+    for (const clock of ['earth', 'ship']) {
+      assert.ok(Math.abs(times[clock] * flightProgressRate(clock, beta) - 100) < 1e-9);
+    }
+  }
 });

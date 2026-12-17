@@ -29,7 +29,7 @@ export default function Relativity() {
       <Experiment />
       <div className="td-flight">
         <a href="/?view=ride">Ride the light <span aria-hidden="true">↗</span></a>
-        <p>Fly from the Sun to Earth at 99.99% of light speed. Compare your watch with Earth time.</p>
+        <p>Choose a speed from 50% to 99.99% of light speed and compare your watch with Earth time as you fly from the Sun to Earth.</p>
       </div>
       <article>
         <h2>Would you feel time slow down?</h2>

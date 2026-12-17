@@ -1,3 +1,4 @@
+import { CRUISE_SPEEDS } from '../lib/relativity.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -178,5 +179,18 @@ test('the first-person destination grows, the projection stays finite and motion
     }
     assert.equal(ridePose(1,aspect,8,false).strength,0);
     assert.deepEqual(ridePose(.4,aspect,8,true),ridePose(.4,aspect,25,true));
+  }
+});
+
+test('faster rides tighten the same sky and strengthen the trails without moving the destination', () => {
+  for (const aspect of [.4,1,2.2]) {
+    const poses = CRUISE_SPEEDS.map(beta => ridePose(.5,aspect,5,false,beta));
+    for (let i=1; i<poses.length; i++) {
+      const a=poses[i-1], b=poses[i];
+      assert.ok(a.bend < b.bend && b.bend < 1);
+      assert.ok(a.warp < b.warp && a.strength < b.strength);
+      assert.equal(a.radius,b.radius);
+      assert.equal(ridePose(.5,aspect,5,true,CRUISE_SPEEDS[i]).strength,0);
+    }
   }
 });
