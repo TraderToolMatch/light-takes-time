@@ -216,9 +216,9 @@ const IVORY = '#f3ead8', GREY = '#8e92a6', GOLD = '#d9b878';
 export default class Experience extends React.Component {
   state = { mode: 'hero', heroOut: false, routeId: 'sun-earth', elapsed: 0, playing: false, arrived: false, method: null, speed: 1, clock: 'ship', beta: CRUISE_BETA, legs: [], view: 'cine',
     panel: false, sound: false, narrText: '', narrKicker: '', narrOn: false, narrow: false, reduced: false, toast: '', noGL: false, glReady: false, live: '',
-    caption: false, wave: false, idle: false, hot: false, ctrlFocus: false, uiIn: false, dotGone: false };
+    caption: false, wave: false, idle: false, ctrlFocus: false, uiIn: false, dotGone: false };
   sectionRef = React.createRef(); stageRef = React.createRef(); dimRef = React.createRef(); navBgRef = React.createRef(); railRef = React.createRef(); navRef = React.createRef(); railThumbRef = React.createRef(); h1Ref = React.createRef(); oRef = React.createRef(); labelRef = React.createRef(); fadeRef = React.createRef();
-  controlsRef = React.createRef(); trackRef = React.createRef(); photonRef = React.createRef(); dotRef = React.createRef(); beginRef = React.createRef();
+  controlsRef = React.createRef(); trackRef = React.createRef(); photonRef = React.createRef(); dotRef = React.createRef();
 
   mounted = false;
   timers = new Set();
@@ -394,7 +394,7 @@ export default class Experience extends React.Component {
       clearTimeout(this.narrTimer); clearTimeout(this.capTimer);
       if (this.eng) { this.eng.setMode('hero'); this.eng.setIntro(0); this.eng.cut(); }
       window.scrollTo({ top: 0, behavior: 'auto' });
-      this.setState({ mode: 'hero', view:'cine', clock: 'ship', beta: CRUISE_BETA, legs: [], speed: 1, heroOut: false, dotGone: false, hot: false, uiIn: false, caption: false, panel: false, narrOn: false, idle: false, elapsed: 0, playing: false, arrived: false, method: null, routeId: 'sun-earth', live: 'Back at the beginning.' });
+      this.setState({ mode: 'hero', view:'cine', clock: 'ship', beta: CRUISE_BETA, legs: [], speed: 1, heroOut: false, dotGone: false, uiIn: false, caption: false, panel: false, narrOn: false, idle: false, elapsed: 0, playing: false, arrived: false, method: null, routeId: 'sun-earth', live: 'Back at the beginning.' });
       try { if (/^https?:/.test(location.protocol)) { const u = new URL(location.href); u.searchParams.delete('route'); u.searchParams.delete('view'); u.searchParams.delete('pct'); history.replaceState(history.state, '', u.toString()); } } catch (e) {}
     };
     const inHero = this.sim.mode === 'hero';
@@ -846,16 +846,13 @@ export default class Experience extends React.Component {
     const pick = id => () => this.selectRoute(id);
     const journey = st.mode === 'journey';
     return {
-      sectionRef: this.sectionRef, stageRef: this.stageRef, dimRef: this.dimRef, navBgRef: this.navBgRef, railRef: this.railRef, navRef: this.navRef, navFocus: () => { this.navHidden = false; this.navForce = performance.now(); }, railThumbRef: this.railThumbRef, h1Ref: this.h1Ref, goHome: () => this.goHome(), oRef: this.oRef, labelRef: this.labelRef, fadeRef: this.fadeRef, trackRef: this.trackRef, photonRef: this.photonRef, dotRef: this.dotRef, beginRef: this.beginRef,
+      sectionRef: this.sectionRef, stageRef: this.stageRef, dimRef: this.dimRef, navBgRef: this.navBgRef, railRef: this.railRef, navRef: this.navRef, navFocus: () => { this.navHidden = false; this.navForce = performance.now(); }, railThumbRef: this.railThumbRef, h1Ref: this.h1Ref, goHome: () => this.goHome(), oRef: this.oRef, labelRef: this.labelRef, fadeRef: this.fadeRef, trackRef: this.trackRef, photonRef: this.photonRef, dotRef: this.dotRef,
       stageOpacity: st.glReady ? 1 : 0, noGL: st.noGL, isWide: wide, isNarrow: !wide, reduced: st.reduced,
       sceneLabel: journey ? (st.view === 'ride' ? 'First-person flight through a curving star field from ' : 'Illustration of a light pulse travelling from ') + r.fromName + ' to ' + r.toName + ', ' + Math.round(frac * 100) + '% of the way.' : 'Earth’s curved horizon in the lower right, lit by distant sunlight from the upper left.',
       showHero: st.mode !== 'journey', heroOpacity: st.heroOut ? 0 : 1, heroPE: st.heroOut ? 'none' : 'auto',
-      dotX: st.hot && !st.reduced ? '4px' : '0px', dotScale: st.hot ? 1.18 : 1, trailS: st.hot && !st.reduced ? 1 : 0, dotOpacity: st.dotGone ? 0 : 1,
-      ctaSpacing: st.hot && !st.reduced ? '0.46em' : '0.34em', lineA: st.hot ? 0.55 : 0.22,
-      heroFont: wide ? 'clamp(50px, 7.9vw, 152px)' : 'min(10.2vw, 56px)', ctaColor: st.hot ? '#f4fbfb' : '#dcecee',
+      dotOpacity: st.dotGone ? 0 : 1,
+      heroFont: wide ? 'clamp(50px, 7.9vw, 152px)' : 'min(10.2vw, 56px)',
       heroTop: wide ? '50%' : 'clamp(118px, 19svh, 190px)', heroTf: wide ? 'translateY(-44%)' : 'none',
-      sweepAnim: st.reduced ? 'none' : 'ltt-sweep 9s ease-in-out 2.4s infinite',
-      btnOn: () => this.setState({ hot: true }), btnOff: () => this.setState({ hot: false }),
       begin: () => this.begin(),
       isJourney: journey, captionOpacity: (st.caption || st.arrived) && !(st.arrived && st.narrow) ? 1 : 0,
       routeCaps: r.label.toUpperCase(), routeAria: 'Change route. Current route: ' + r.label, captionSub: durLong(T) + ' at the speed of light',
@@ -915,7 +912,7 @@ export default class Experience extends React.Component {
   }
 
   render() {
-    const { arrBottom, arrGap, arrMargin, arrPad, arrTop, arrTransform, arrivalHow, arrivalText, arrived, bar1, bar2, bar3, bar4, bar5, begin, beginRef, btnOff, btnOn, captionOpacity, captionSub, closePanel, ctaColor, ctaSpacing, ctrlFocusIn, ctrlFocusOut, ctrlOpacity, destUpper, dimRef, distanceDone, distanceLeft, distanceTotal, dotOpacity, dotRef, dotScale, dotX, elapsedText, fadeRef, goHome, h1Ref, hasKicker, hasToast, heroFont, heroOpacity, heroPE, heroTf, heroTop, isJourney, isNarrow, isWide, jump, jumpOpacity, labelRef, lineA, liveText, narrFont, narrKicker, narrOpacity, narrText, narrTop, navBgRef, navFocus, navRef, noGL, oRef, onCredit, onTrackDown, onTrackKey, onTrackMove, onTrackUp, originUpper, otherRoutes, panel, panelAria, pausedUi, pctCss, pctInt, photonRef, playLabel, playingUi, progressText, railRef, railThumbRef, reduced, remainingText, restart, routeAria, routeCaps, routeItems, routeNote, scaleNote, sceneLabel, sectionRef, setSpeed1, setSpeed10, setSpeed100, setViewCine, setViewOverview, share, showArrival, showHero, soundAria, soundColor, soundLabel, soundPressed, soundWord, sp100Aria, sp100Color, sp100Line, sp10Aria, sp10Color, sp10Line, sp1Aria, sp1Color, sp1Line, speedColor, speedLong, speedShort, stageOpacity, stageRef, sweepAnim, toast, togglePanel, togglePlay, toggleSound, trackRef, trailS, travelTimeLong, vCineAria, vCineBg, vCineColor, vOvAria, vOvBg, vOvColor } = this.renderVals();
+    const { arrBottom, arrGap, arrMargin, arrPad, arrTop, arrTransform, arrivalHow, arrivalText, arrived, bar1, bar2, bar3, bar4, bar5, begin, captionOpacity, captionSub, closePanel, ctrlFocusIn, ctrlFocusOut, ctrlOpacity, destUpper, dimRef, distanceDone, distanceLeft, distanceTotal, dotOpacity, dotRef, elapsedText, fadeRef, goHome, h1Ref, hasKicker, hasToast, heroFont, heroOpacity, heroPE, heroTf, heroTop, isJourney, isNarrow, isWide, jump, jumpOpacity, labelRef, liveText, narrFont, narrKicker, narrOpacity, narrText, narrTop, navBgRef, navFocus, navRef, noGL, oRef, onCredit, onTrackDown, onTrackKey, onTrackMove, onTrackUp, originUpper, otherRoutes, panel, panelAria, pausedUi, pctCss, pctInt, photonRef, playLabel, playingUi, progressText, railRef, railThumbRef, reduced, remainingText, restart, routeAria, routeCaps, routeItems, routeNote, scaleNote, sceneLabel, sectionRef, setSpeed1, setSpeed10, setSpeed100, setViewCine, setViewOverview, share, showArrival, showHero, soundAria, soundColor, soundLabel, soundPressed, soundWord, sp100Aria, sp100Color, sp100Line, sp10Aria, sp10Color, sp10Line, sp1Aria, sp1Color, sp1Line, speedColor, speedLong, speedShort, stageOpacity, stageRef, toast, togglePanel, togglePlay, toggleSound, trackRef, travelTimeLong, vCineAria, vCineBg, vCineColor, vOvAria, vOvBg, vOvColor } = this.renderVals();
     const riding = this.state.view === 'ride';
     return (
 <div id={"top"} style={{"overflowX": "clip", "background": "transparent", "color": "var(--color-text)", "fontFamily": "var(--font-body)", "minWidth": "0"}}>
@@ -973,17 +970,14 @@ export default class Experience extends React.Component {
   {showHero && <>
     <div className="intro" style={{"position": "absolute", "zIndex": "5", "left": "max(24px, 8vw)", "right": "24px", "top": heroTop, "transform": heroTf, "opacity": heroOpacity, "transition": "opacity 0.8s ease", "pointerEvents": heroPE, "display": "flex", "flexDirection": "column", "gap": "clamp(36px, 6.5vh, 76px)"}}>
       <h1 ref={h1Ref} style={{"margin": "-0.12em -0.14em -0.22em -0.04em", "padding": "0.12em 0.14em 0.22em 0.04em", "fontWeight": "300", "fontSize": heroFont, "lineHeight": "1.0", "letterSpacing": "-0.052em", "color": "#f2efe8", "willChange": "transform"}}>{"Even light has"}<br />{"a long "}<em style={{"fontFamily": "'Instrument Serif', Georgia, serif", "fontStyle": "italic", "fontWeight": "400", "letterSpacing": "-0.012em", "fontSize": "1.08em", "color": "#dfe9ea", "paddingRight": "0.04em"}}>{"way to g"}<span ref={oRef}>{"o."}</span></em></h1>
-      <button ref={beginRef} type={"button"} onClick={begin} onMouseEnter={btnOn} onMouseLeave={btnOff} onFocus={btnOn} onBlur={btnOff} aria-label={"Begin the journey"} style={{"position": "relative", "alignSelf": "flex-start", "display": "flex", "alignItems": "center", "gap": "26px", "minHeight": "56px", "padding": "12px 6px 14px 4px", "border": "0", "background": "transparent", "color": "#dcecee", "fontFamily": "var(--font-body)", "fontWeight": "500", "fontSize": "clamp(12.5px, 1vw, 15.5px)", "cursor": "pointer", "overflow": "visible", "WebkitTapHighlightColor": "transparent"}}>
-        <span aria-hidden={"true"} style={{"position": "relative", "width": "22px", "height": "22px", "flex": "none", "display": "grid", "placeItems": "center"}}>
-          <span style={{"position": "absolute", "right": "50%", "top": "50%", "width": "46px", "height": "1px", "marginTop": "-0.5px", "transformOrigin": "right center", "transform": "scaleX(" + (trailS) + ")", "background": "linear-gradient(to right, rgba(200,236,240,0), rgba(220,244,246,0.85))", "transition": "transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1)", "opacity": dotOpacity}}></span>
-          <span ref={dotRef} style={{"position": "relative", "display": "grid", "placeItems": "center", "transform": "translateX(" + (dotX) + ") scale(" + (dotScale) + ")", "transition": "transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.2s ease", "opacity": dotOpacity, "filter": "drop-shadow(0 0 6px rgba(170,230,240,0.8)) drop-shadow(0 0 16px rgba(150,215,230,0.35))"}}>
-            <svg width={"16"} height={"16"} viewBox={"0 0 24 24"} aria-hidden={"true"}><path d={"M12 0 C12.6 7.6 16.4 11.4 24 12 C16.4 12.6 12.6 16.4 12 24 C11.4 16.4 7.6 12.6 0 12 C7.6 11.4 11.4 7.6 12 0 Z"} fill={"#eefafb"}></path></svg>
-          </span>
-        </span>
-        <span style={{"position": "relative", "color": ctaColor, "letterSpacing": ctaSpacing, "transition": "color 0.5s ease, letter-spacing 0.7s cubic-bezier(0.2, 0.7, 0.2, 1)"}}>{"BEGIN THE JOURNEY"}</span>
-        <span aria-hidden={"true"} style={{"position": "absolute", "left": "52px", "right": "0", "bottom": "2px", "height": "1px", "overflow": "hidden", "background": "linear-gradient(to right, rgba(180,225,232,0), rgba(180,225,232," + (lineA) + ") 30%, rgba(180,225,232," + (lineA) + ") 70%, rgba(180,225,232,0))", "transition": "background 0.5s ease"}}>
-          <span style={{"position": "absolute", "top": "0", "left": "0", "width": "34%", "height": "1px", "background": "linear-gradient(to right, rgba(230,250,252,0), rgba(236,252,253,0.95), rgba(230,250,252,0))", "opacity": "0", "animation": sweepAnim}}></span>
-        </span>
+      <button type="button" className="journey-start" onClick={begin} aria-label="Begin the journey">
+        <svg ref={dotRef} className="journey-star" style={{opacity:dotOpacity}} width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 0 C12.6 7.6 16.4 11.4 24 12 C16.4 12.6 12.6 16.4 12 24 C11.4 16.4 7.6 12.6 0 12 C7.6 11.4 11.4 7.6 12 0 Z" />
+        </svg>
+        <span>BEGIN THE JOURNEY</span>
+        <svg className="journey-arrow" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 12h17m-7-7 7 7-7 7" />
+        </svg>
       </button>
     </div>
   </>}
